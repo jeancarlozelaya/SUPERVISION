@@ -1,0 +1,839 @@
+// Reglas de seguridad Firestore — Supervisión Standalone
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL HARDENED PRIMITIVES ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(email) {
+      return email is string &&
+        email.size() >= 5 &&
+        email.size() <= 160 &&
+        email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        authEmailLower() in [
+          'pibrisadmin@gmail.com',
+          'jromero@grupomacdel.com',
+          'jeancarlozelaya@gmail.com'
+        ];
+    }
+
+    function isDesignatedAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/sup_accesos/$(authEmailLower())) &&
+        get(/databases/$(database)/documents/sup_accesos/$(authEmailLower())).data.estado == 'Activo' &&
+        ('rol' in get(/databases/$(database)/documents/sup_accesos/$(authEmailLower())).data) &&
+        get(/databases/$(database)/documents/sup_accesos/$(authEmailLower())).data.rol == 'admin';
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() ||
+        isDesignatedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/sup_admins/$(request.auth.uid)));
+    }
+
+    function isAuthorizedSupervisor() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/sup_accesos/$(authEmailLower())) &&
+        get(/databases/$(database)/documents/sup_accesos/$(authEmailLower())).data.estado == 'Activo';
+    }
+
+    function isActiveUser() {
+      return isAuthorizedSupervisor() && (
+        !exists(/databases/$(database)/documents/sup_usuarios/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/sup_usuarios/$(request.auth.uid)).data.estado == 'Activo'
+      );
+    }
+
+    function authorizedSupervisorName() {
+      return get(/databases/$(database)/documents/sup_accesos/$(authEmailLower())).data.nombre;
+    }
+
+    function ownsSupervisorRecord(data) {
+      return isActiveUser() && (
+        data.supervisorUid == request.auth.uid ||
+        data.supervisor == authorizedSupervisorName()
+      );
+    }
+
+    function isAuthorizedClient() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/sup_clientes_accesos/$(authEmailLower())) &&
+        get(/databases/$(database)/documents/sup_clientes_accesos/$(authEmailLower())).data.estado == 'Activo';
+    }
+
+    function clientAccessData() {
+      return get(/databases/$(database)/documents/sup_clientes_accesos/$(authEmailLower())).data;
+    }
+
+    function clientMatchesScope(data) {
+      return isAuthorizedClient() &&
+        data.proyecto == clientAccessData().proyecto &&
+        (clientAccessData().ubicacion == '' || data.ubicacion == clientAccessData().ubicacion) &&
+        (clientAccessData().subUbicacion == '' || data.subUbicacion == clientAccessData().subUbicacion);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalNumberOrNull(data, field) {
+      return !(field in data) || data[field] == null || data[field] is number;
+    }
+
+    function isOptionalBoundedString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // ==================== ENTITY VALIDATION BLUEPRINTS ====================
+
+    function isValidSupAdmin(data) {
+      return data.keys().hasAll(['uid', 'nombre', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'nombre', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isValidString(data.nombre, 2, 100) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSupUsuario(data) {
+      return data.keys().hasAll(['uid', 'nombre', 'role', 'estado', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'nombre', 'role', 'estado', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidString(data.nombre, 2, 100) &&
+        data.role in ['admin', 'supervisor'] &&
+        data.estado in ['Activo', 'Deshabilitado'] &&
+        isOptionalBoundedString(data, 'photoUrl', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupUsuarioPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidString(data.email, 3, 160) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupSupervisor(data) {
+      return data.keys().hasAll(['nombre', 'estado', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['nombre', 'estado', 'linkedUid', 'createdAt', 'updatedAt']) &&
+        isValidString(data.nombre, 2, 100) &&
+        data.estado in ['Activo', 'Deshabilitado'] &&
+        (!('linkedUid' in data) || isValidString(data.linkedUid, 0, 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupAcceso(data) {
+      return data.keys().hasAll(['email', 'nombre', 'supervisorId', 'estado', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'nombre', 'supervisorId', 'estado', 'rol', 'linkedUid', 'createdAt', 'updatedAt']) &&
+        isValidEmailId(data.email) &&
+        isValidString(data.nombre, 2, 100) &&
+        isValidId(data.supervisorId) &&
+        data.estado in ['Activo', 'Deshabilitado'] &&
+        (!('rol' in data) || data.rol in ['admin', 'supervisor']) &&
+        (!('linkedUid' in data) || isValidString(data.linkedUid, 0, 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupClienteAcceso(data) {
+      return data.keys().hasAll([
+          'email', 'nombre', 'empresa', 'proyecto', 'ubicacion',
+          'subUbicacion', 'estado', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'email', 'nombre', 'empresa', 'proyecto', 'ubicacion',
+          'subUbicacion', 'estado', 'linkedUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidEmailId(data.email) &&
+        isValidString(data.nombre, 2, 100) &&
+        isValidString(data.empresa, 0, 120) &&
+        isValidString(data.proyecto, 2, 120) &&
+        isValidString(data.ubicacion, 0, 160) &&
+        isValidString(data.subUbicacion, 0, 160) &&
+        data.estado in ['Activo', 'Deshabilitado'] &&
+        (!('linkedUid' in data) || isValidString(data.linkedUid, 0, 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupConfig(data) {
+      return data.keys().hasAll(['version', 'updatedAt']) &&
+        data.keys().hasOnly(['version', 'updatedAt']) &&
+        data.version is int &&
+        data.version >= 1 &&
+        data.version <= 1000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupGpsPolicy(data) {
+      return data.keys().hasAll(['gpsObligatorio', 'updatedBy', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['gpsObligatorio', 'geocercaObligatoria', 'updatedBy', 'updatedByUid', 'updatedAt']) &&
+        data.gpsObligatorio is bool &&
+        (!('geocercaObligatoria' in data) || data.geocercaObligatoria is bool) &&
+        isValidString(data.updatedBy, 2, 100) &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupEditorConfig(data) {
+      return data.keys().hasAll(['version', 'payloadJson', 'updatedBy', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['version', 'payloadJson', 'updatedBy', 'updatedByUid', 'updatedAt']) &&
+        data.version is int &&
+        data.version >= 1 &&
+        data.version <= 100000 &&
+        isValidString(data.payloadJson, 2, 350000) &&
+        isValidString(data.updatedBy, 2, 100) &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupEditorVersion(data) {
+      return data.keys().hasAll([
+          'version', 'resumen', 'payloadJson',
+          'statsProyectos', 'statsPaginas', 'statsPreguntas', 'statsFiltros',
+          'updatedBy', 'updatedByUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'version', 'resumen', 'payloadJson',
+          'statsProyectos', 'statsPaginas', 'statsPreguntas', 'statsFiltros',
+          'updatedBy', 'updatedByUid', 'createdAt'
+        ]) &&
+        data.version is int &&
+        data.version >= 1 &&
+        data.version <= 100000 &&
+        isValidString(data.resumen, 0, 500) &&
+        isValidString(data.payloadJson, 2, 350000) &&
+        data.statsProyectos is int && data.statsProyectos >= 0 && data.statsProyectos <= 5000 &&
+        data.statsPaginas is int && data.statsPaginas >= 0 && data.statsPaginas <= 500 &&
+        data.statsPreguntas is int && data.statsPreguntas >= 0 && data.statsPreguntas <= 20000 &&
+        data.statsFiltros is int && data.statsFiltros >= 0 && data.statsFiltros <= 5000 &&
+        isValidString(data.updatedBy, 2, 100) &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSupProgramacion(data) {
+      return data.keys().hasAll([
+          'supervisorUid', 'supervisor', 'proyecto', 'ubicacion', 'subUbicacion',
+          'fechaProgramada', 'horaProgramada', 'mes', 'anio', 'notas', 'estado',
+          'fechaRealizada', 'motivoCancelacion', 'canceladoPor', 'fechaCancelacion',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'supervisorUid', 'supervisor', 'proyecto', 'ubicacion', 'subUbicacion',
+          'fechaProgramada', 'horaProgramada', 'horaFin', 'mes', 'anio', 'notas', 'estado',
+          'fechaRealizada', 'motivoCancelacion', 'canceladoPor', 'fechaCancelacion',
+          'eliminado', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.supervisorUid) &&
+        isValidString(data.supervisor, 2, 100) &&
+        isValidString(data.proyecto, 2, 120) &&
+        isValidString(data.ubicacion, 0, 160) &&
+        isValidString(data.subUbicacion, 0, 160) &&
+        isValidString(data.fechaProgramada, 10, 10) &&
+        data.fechaProgramada.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isValidString(data.horaProgramada, 5, 5) &&
+        data.horaProgramada.matches('^[0-9]{2}:[0-9]{2}$') &&
+        (!('horaFin' in data) || (isValidString(data.horaFin, 5, 5) && data.horaFin.matches('^[0-9]{2}:[0-9]{2}$'))) &&
+        data.mes is int && data.mes >= 1 && data.mes <= 12 &&
+        data.anio is int && data.anio >= 2020 && data.anio <= 2100 &&
+        isValidString(data.notas, 0, 500) &&
+        data.estado in ['Programada', 'Realizada', 'Cancelada'] &&
+        isValidString(data.fechaRealizada, 0, 30) &&
+        isValidString(data.motivoCancelacion, 0, 500) &&
+        isValidString(data.canceladoPor, 0, 100) &&
+        isValidString(data.fechaCancelacion, 0, 30) &&
+        (!('eliminado' in data) || data.eliminado is bool) &&
+        (data.estado != 'Cancelada' || data.motivoCancelacion.size() >= 3) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupReporte(data) {
+      return data.keys().hasAll([
+          'reporteId', 'supervisorUid', 'supervisor', 'proyecto', 'ubicacion',
+          'subUbicacion', 'fecha', 'fechaIso', 'hora', 'dia', 'mes', 'anio',
+          'hallazgos', 'url', 'seleccionMultiple', 'programacionId',
+          'eliminado', 'fechaEliminacion', 'horaEliminacion', 'eliminadoPor',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reporteId', 'supervisorUid', 'supervisor', 'proyecto', 'ubicacion',
+          'subUbicacion', 'fecha', 'fechaIso', 'hora', 'dia', 'mes', 'anio',
+          'puntaje', 'hallazgos', 'url', 'seleccionMultiple', 'programacionId',
+          'eliminado', 'fechaEliminacion', 'horaEliminacion', 'eliminadoPor',
+          'horaInicio', 'duracionMinutos',
+          'gpsLat', 'gpsLng', 'gpsPrecisionM',
+          'gpsInicioLat', 'gpsInicioLng', 'gpsInicioPrecisionM',
+          'gpsCapturadoEn', 'gpsObligatorioActivo',
+          'geocercaInicioOk', 'geocercaInicioDistM',
+          'geocercaFinOk', 'geocercaFinDistM',
+          'geocercaRadioM', 'geocercaNivel', 'geocercaNombre',
+          'geocercaLat', 'geocercaLng',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.reporteId is string && data.reporteId.size() >= 1 && data.reporteId.size() <= 128 &&
+        isValidId(data.supervisorUid) &&
+        data.supervisor is string && data.supervisor.size() >= 2 && data.supervisor.size() <= 100 &&
+        data.proyecto is string && data.proyecto.size() >= 2 && data.proyecto.size() <= 120 &&
+        data.ubicacion is string && data.ubicacion.size() <= 160 &&
+        data.subUbicacion is string && data.subUbicacion.size() <= 160 &&
+        data.fecha is string && data.fecha.size() >= 8 && data.fecha.size() <= 20 &&
+        data.fechaIso is string && data.fechaIso.size() == 10 && data.fechaIso.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.hora is string && data.hora.size() <= 20 &&
+        data.dia is int && data.dia >= 1 && data.dia <= 31 &&
+        data.mes is int && data.mes >= 1 && data.mes <= 12 &&
+        data.anio is int && data.anio >= 2020 && data.anio <= 2100 &&
+        (!('puntaje' in data) || data.puntaje == null || data.puntaje is number) &&
+        data.hallazgos is int && data.hallazgos >= 0 && data.hallazgos <= 500 &&
+        data.url is string && data.url.size() <= 500 &&
+        data.seleccionMultiple is string && data.seleccionMultiple.size() <= 300 &&
+        data.programacionId is string && data.programacionId.size() <= 128 &&
+        data.eliminado is bool &&
+        data.fechaEliminacion is string && data.fechaEliminacion.size() <= 20 &&
+        data.horaEliminacion is string && data.horaEliminacion.size() <= 20 &&
+        data.eliminadoPor is string && data.eliminadoPor.size() <= 100 &&
+        (!('horaInicio' in data) || data.horaInicio == null || (data.horaInicio is string && data.horaInicio.size() <= 20)) &&
+        (!('duracionMinutos' in data) || data.duracionMinutos == null || (data.duracionMinutos is number && data.duracionMinutos >= 0 && data.duracionMinutos <= 10080)) &&
+        (!('gpsLat' in data) || data.gpsLat == null || (data.gpsLat is number && data.gpsLat >= -90 && data.gpsLat <= 90)) &&
+        (!('gpsLng' in data) || data.gpsLng == null || (data.gpsLng is number && data.gpsLng >= -180 && data.gpsLng <= 180)) &&
+        (!('gpsPrecisionM' in data) || data.gpsPrecisionM == null || (data.gpsPrecisionM is number && data.gpsPrecisionM >= 0 && data.gpsPrecisionM <= 100000)) &&
+        (!('gpsInicioLat' in data) || data.gpsInicioLat == null || (data.gpsInicioLat is number && data.gpsInicioLat >= -90 && data.gpsInicioLat <= 90)) &&
+        (!('gpsInicioLng' in data) || data.gpsInicioLng == null || (data.gpsInicioLng is number && data.gpsInicioLng >= -180 && data.gpsInicioLng <= 180)) &&
+        (!('gpsInicioPrecisionM' in data) || data.gpsInicioPrecisionM == null || (data.gpsInicioPrecisionM is number && data.gpsInicioPrecisionM >= 0 && data.gpsInicioPrecisionM <= 100000)) &&
+        (!('gpsCapturadoEn' in data) || data.gpsCapturadoEn == null || (data.gpsCapturadoEn is string && data.gpsCapturadoEn.size() <= 30)) &&
+        (!('gpsObligatorioActivo' in data) || data.gpsObligatorioActivo == null || data.gpsObligatorioActivo is bool) &&
+        (!('geocercaInicioOk' in data) || data.geocercaInicioOk == null || data.geocercaInicioOk is bool) &&
+        (!('geocercaInicioDistM' in data) || data.geocercaInicioDistM == null || (data.geocercaInicioDistM is number && data.geocercaInicioDistM >= 0 && data.geocercaInicioDistM <= 25000000)) &&
+        (!('geocercaFinOk' in data) || data.geocercaFinOk == null || data.geocercaFinOk is bool) &&
+        (!('geocercaFinDistM' in data) || data.geocercaFinDistM == null || (data.geocercaFinDistM is number && data.geocercaFinDistM >= 0 && data.geocercaFinDistM <= 25000000)) &&
+        (!('geocercaRadioM' in data) || data.geocercaRadioM == null || (data.geocercaRadioM is number && data.geocercaRadioM >= 10 && data.geocercaRadioM <= 50000)) &&
+        (!('geocercaNivel' in data) || data.geocercaNivel == null || (data.geocercaNivel is string && data.geocercaNivel.size() <= 20)) &&
+        (!('geocercaNombre' in data) || data.geocercaNombre == null || (data.geocercaNombre is string && data.geocercaNombre.size() <= 180)) &&
+        (!('geocercaLat' in data) || data.geocercaLat == null || (data.geocercaLat is number && data.geocercaLat >= -90 && data.geocercaLat <= 90)) &&
+        (!('geocercaLng' in data) || data.geocercaLng == null || (data.geocercaLng is number && data.geocercaLng >= -180 && data.geocercaLng <= 180)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupHallazgo(data) {
+      return data.keys().hasAll([
+          'idHallazgo', 'reporteId', 'supervisorUid', 'supervisor', 'proyecto',
+          'ubicacion', 'subUbicacion', 'area', 'hallazgo', 'observacion',
+          'prioridad', 'estado', 'responsable', 'fechaCreacion', 'fechaCreacionIso',
+          'hora', 'fechaLimite', 'fechaCierre', 'accionCorrectiva', 'cerradoPor',
+          'fotoAntesUrl', 'fotoDespuesUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'idHallazgo', 'reporteId', 'supervisorUid', 'supervisor', 'proyecto',
+          'ubicacion', 'subUbicacion', 'area', 'hallazgo', 'observacion',
+          'prioridad', 'estado', 'responsable', 'fechaCreacion', 'fechaCreacionIso',
+          'hora', 'fechaLimite', 'fechaCierre', 'horasResolucion', 'accionCorrectiva',
+          'cerradoPor', 'fotoAntesUrl', 'fotoDespuesUrl', 'eliminado', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.idHallazgo) &&
+        isValidString(data.reporteId, 0, 128) &&
+        isValidId(data.supervisorUid) &&
+        isValidString(data.supervisor, 2, 100) &&
+        isValidString(data.proyecto, 2, 120) &&
+        isValidString(data.ubicacion, 0, 160) &&
+        isValidString(data.subUbicacion, 0, 160) &&
+        isValidString(data.area, 1, 120) &&
+        isValidString(data.hallazgo, 2, 500) &&
+        isValidString(data.observacion, 0, 1000) &&
+        data.prioridad in ['Crítica', 'Media', 'Baja'] &&
+        data.estado in ['Abierto', 'En Proceso', 'Cerrado'] &&
+        isValidString(data.responsable, 0, 120) &&
+        isValidString(data.fechaCreacion, 0, 20) &&
+        isValidString(data.fechaCreacionIso, 0, 20) &&
+        isValidString(data.hora, 0, 20) &&
+        isValidString(data.fechaLimite, 0, 20) &&
+        isValidString(data.fechaCierre, 0, 20) &&
+        isOptionalNumberOrNull(data, 'horasResolucion') &&
+        isValidString(data.accionCorrectiva, 0, 1000) &&
+        isValidString(data.cerradoPor, 0, 120) &&
+        isValidString(data.fotoAntesUrl, 0, 500) &&
+        isValidString(data.fotoDespuesUrl, 0, 500) &&
+        (!('eliminado' in data) || data.eliminado is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDateId(fecha) {
+      return fecha is string &&
+        fecha.size() == 10 &&
+        fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidSupCambio(data) {
+      return data.keys().hasAll(['col', 'docId', 'eliminado', 'updatedAt']) &&
+        data.keys().hasOnly(['col', 'docId', 'eliminado', 'updatedAt']) &&
+        data.col in ['sup_programaciones', 'sup_reportes', 'sup_hallazgos'] &&
+        isValidId(data.docId) &&
+        data.eliminado is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupMetricaUso(data) {
+      return data.keys().hasAll(['fecha', 'lecturas', 'escrituras', 'eliminaciones', 'ahorroCache', 'updatedAt']) &&
+        data.keys().hasOnly(['fecha', 'lecturas', 'escrituras', 'eliminaciones', 'ahorroCache', 'updatedAt']) &&
+        isValidDateId(data.fecha) &&
+        data.lecturas is int && data.lecturas >= 0 && data.lecturas <= 5000000 &&
+        data.escrituras is int && data.escrituras >= 0 && data.escrituras <= 5000000 &&
+        data.eliminaciones is int && data.eliminaciones >= 0 && data.eliminaciones <= 5000000 &&
+        data.ahorroCache is int && data.ahorroCache >= 0 && data.ahorroCache <= 50000000 &&
+        data.updatedAt is timestamp;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    // 1. Trusted Admins Registry (Only Super-Admin can grant, rename, or revoke admin privileges)
+    match /sup_admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(uid) && isValidSupAdmin(incoming()) &&
+        incoming().uid == uid && incoming().createdAt == request.time && isSuperAdmin();
+      allow update: if isVerifiedUser() && isValidId(uid) && isValidSupAdmin(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['nombre']) &&
+        isSuperAdmin();
+      allow delete: if isValidId(uid) && isSuperAdmin();
+    }
+
+    // 2. Strict Authorized Email Allowlist (PII isolated to Admin + Self; role elevation & renaming restricted to Super-Admin)
+    match /sup_accesos/{email} {
+      allow get: if isValidEmailId(email) && (
+        isAdmin() ||
+        (isSignedIn() && request.auth.token.email is string && authEmailLower() == email)
+      );
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidEmailId(email) && isValidSupAcceso(incoming()) &&
+        incoming().email == email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            isAdmin() &&
+            (!('rol' in incoming()) || incoming().rol == 'supervisor') &&
+            (
+              !exists(/databases/$(database)/documents/sup_supervisores/$(incoming().supervisorId)) ||
+              incoming().nombre == get(/databases/$(database)/documents/sup_supervisores/$(incoming().supervisorId)).data.nombre
+            )
+          )
+        );
+      allow update: if isSignedIn() && isValidEmailId(email) && isValidSupAcceso(incoming()) &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            isAdmin() &&
+            (!('rol' in existing()) || existing().rol != 'admin') &&
+            (!('rol' in incoming()) || incoming().rol == 'supervisor') &&
+            incoming().nombre == existing().nombre
+          ) ||
+          (
+            isAuthorizedSupervisor() &&
+            authEmailLower() == email &&
+            incoming().linkedUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidEmailId(email) && (
+        isSuperAdmin() ||
+        (isAdmin() && (!('rol' in existing()) || existing().rol != 'admin'))
+      );
+    }
+
+    // 3. Admin-only Module Config & Seed Markers (with gps_policy readable by active team)
+    match /sup_config/{configId} {
+      allow get: if isValidId(configId) && (
+        isAdmin() ||
+        (configId == 'gps_policy' && isAuthorizedSupervisor())
+      );
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(configId) &&
+        incoming().updatedAt == request.time &&
+        isAdmin() && (
+          (configId == 'gps_policy' && isValidSupGpsPolicy(incoming()) && incoming().updatedByUid == request.auth.uid) ||
+          (configId != 'gps_policy' && isValidSupConfig(incoming()))
+        );
+      allow update: if isVerifiedUser() && isValidId(configId) &&
+        incoming().updatedAt == request.time &&
+        isAdmin() && (
+          (configId == 'gps_policy' && isValidSupGpsPolicy(incoming()) && incoming().updatedByUid == request.auth.uid) ||
+          (configId != 'gps_policy' && isValidSupConfig(incoming()))
+        );
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    // 3b. Live Supervision Form & Catalog Editor Configuration (Admin Write, Active Team Read)
+    match /sup_editor/{docId} {
+      allow get: if isValidId(docId) && docId == 'catalogos' && (isAdmin() || isAuthorizedSupervisor());
+      allow list: if false;
+      allow create: if isVerifiedUser() && isAdmin() && isValidId(docId) && docId == 'catalogos' &&
+        isValidSupEditorConfig(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isAdmin() && isValidId(docId) && docId == 'catalogos' &&
+        isValidSupEditorConfig(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() && isAdmin() && isValidId(docId) && docId == 'catalogos';
+    }
+
+    // 3c. Cloud Version History for Supervision Editor (Admin-only, immutable snapshots)
+    match /sup_editor_historial/{versionId} {
+      allow get: if isValidId(versionId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isAdmin() && isValidId(versionId) &&
+        isValidSupEditorVersion(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isAdmin() && isValidId(versionId);
+    }
+
+    // 4. Non-PII User Profiles + Isolated PII Subcollection (Allowlist Gated; role changes restricted to Super-Admin)
+    match /sup_usuarios/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(uid) && isValidSupUsuario(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (isOwner(uid) && isAdmin() && incoming().role == 'admin' && incoming().estado == 'Activo') ||
+          (isAdmin() && incoming().role == 'supervisor') ||
+          (
+            isOwner(uid) &&
+            isAuthorizedSupervisor() &&
+            incoming().role == 'supervisor' &&
+            incoming().estado == 'Activo' &&
+            incoming().nombre == get(/databases/$(database)/documents/sup_accesos/$(authEmailLower())).data.nombre
+          )
+        );
+      allow update: if isSignedIn() && isValidId(uid) && isValidSupUsuario(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            isOwner(uid) &&
+            isAdmin() &&
+            incoming().role == 'admin' &&
+            incoming().estado == 'Activo' &&
+            (
+              incoming().nombre == existing().nombre ||
+              (
+                exists(/databases/$(database)/documents/sup_accesos/$(authEmailLower())) &&
+                incoming().nombre == get(/databases/$(database)/documents/sup_accesos/$(authEmailLower())).data.nombre
+              )
+            )
+          ) ||
+          (isAdmin() && existing().role != 'admin' && incoming().role == existing().role && incoming().nombre == existing().nombre) ||
+          (
+            isOwner(uid) &&
+            isAuthorizedSupervisor() &&
+            incoming().role == existing().role &&
+            incoming().estado == existing().estado &&
+            incoming().nombre == get(/databases/$(database)/documents/sup_accesos/$(authEmailLower())).data.nombre &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['nombre', 'photoUrl', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(uid) && (
+        isSuperAdmin() ||
+        (isAdmin() && existing().role != 'admin')
+      );
+
+      match /private/{docId} {
+        allow get: if isValidId(uid) && docId == 'info' && (isOwner(uid) || isAdmin());
+        allow list: if false;
+        allow create: if isSignedIn() && isValidId(uid) && docId == 'info' &&
+          isValidSupUsuarioPrivate(incoming()) &&
+          incoming().uid == uid &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (isOwner(uid) && isAuthorizedSupervisor()));
+        allow update: if isSignedIn() && isValidId(uid) && docId == 'info' &&
+          isValidSupUsuarioPrivate(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']) &&
+          (isAdmin() || (isOwner(uid) && isAuthorizedSupervisor()));
+        allow delete: if isValidId(uid) && docId == 'info' && isAdmin();
+      }
+    }
+
+    // 5. Supervisor Roster (Admin-managed, no PII, Allowlist Gated; renaming restricted to Super-Admin)
+    match /sup_supervisores/{supervisorId} {
+      allow get: if isValidId(supervisorId) && (isAdmin() || (isAuthorizedSupervisor() && existing().estado == 'Activo'));
+      allow list: if isAdmin() || (isAuthorizedSupervisor() && resource.data.estado == 'Activo');
+      allow create: if isVerifiedUser() && isValidId(supervisorId) && isValidSupSupervisor(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && isAdmin();
+      allow update: if isVerifiedUser() && isValidId(supervisorId) && isValidSupSupervisor(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (isAdmin() && incoming().nombre == existing().nombre)
+        );
+      allow delete: if isValidId(supervisorId) && isAdmin();
+    }
+
+    // 6. Scheduled Supervisions (Owner/Admin Scoped + Terminal State Lock + Allowlist Gated)
+    match /sup_programaciones/{progId} {
+      allow get: if isValidId(progId) &&
+        (isAdmin() || (isActiveUser() && (resource == null || existing().supervisorUid == request.auth.uid || existing().supervisor == authorizedSupervisorName())));
+      allow list: if isAdmin() || (
+        isActiveUser() && (
+          resource.data.supervisorUid == request.auth.uid ||
+          resource.data.supervisor == authorizedSupervisorName()
+        )
+      );
+      allow create: if isValidId(progId) && isValidSupProgramacion(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isActiveUser() && incoming().supervisorUid == request.auth.uid && incoming().estado == 'Programada' && (!('eliminado' in incoming()) || incoming().eliminado == false))
+        );
+      allow update: if isValidId(progId) && isValidSupProgramacion(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && existing().estado != 'Realizada') ||
+          (
+            ownsSupervisorRecord(existing()) &&
+            incoming().supervisorUid == existing().supervisorUid &&
+            incoming().supervisor == existing().supervisor &&
+            existing().estado == 'Programada' &&
+            (
+              (
+                incoming().estado == 'Cancelada' &&
+                incoming().motivoCancelacion.size() >= 3 &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['estado', 'motivoCancelacion', 'canceladoPor', 'fechaCancelacion', 'updatedAt'])
+              ) ||
+              (
+                incoming().estado == 'Realizada' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['estado', 'fechaRealizada', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(progId) && isAdmin() && existing().estado != 'Realizada';
+    }
+
+    // 7. Supervision Reports (Owner/Admin Scoped + Scoped Read-Only Client Portal + Soft-Delete Recycle Bin)
+    match /sup_reportes/{reporteId} {
+      allow get: if isValidId(reporteId) && (
+        isAdmin() ||
+        (isActiveUser() && (resource == null || existing().supervisorUid == request.auth.uid || existing().supervisor == authorizedSupervisorName())) ||
+        (resource != null && existing().eliminado == false && clientMatchesScope(existing()))
+      );
+      allow list: if isAdmin() || (
+        isActiveUser() && (
+          resource.data.supervisorUid == request.auth.uid ||
+          resource.data.supervisor == authorizedSupervisorName()
+        )
+      ) || (
+        isAuthorizedClient() &&
+        resource.data.eliminado == false &&
+        resource.data.proyecto == clientAccessData().proyecto &&
+        (clientAccessData().ubicacion == '' || resource.data.ubicacion == clientAccessData().ubicacion) &&
+        (clientAccessData().subUbicacion == '' || resource.data.subUbicacion == clientAccessData().subUbicacion)
+      );
+      allow create: if isSignedIn() && isValidId(reporteId) && isValidSupReporte(incoming()) &&
+        incoming().reporteId == reporteId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isActiveUser() && incoming().supervisorUid == request.auth.uid && incoming().eliminado == false)
+        );
+      allow update: if isValidId(reporteId) && isValidSupReporte(incoming()) &&
+        incoming().reporteId == existing().reporteId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            ownsSupervisorRecord(existing()) &&
+            incoming().supervisorUid == existing().supervisorUid &&
+            incoming().supervisor == existing().supervisor &&
+            existing().eliminado == false &&
+            incoming().eliminado == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['url', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(reporteId) && isAdmin();
+    }
+
+    // 8. Hallazgos / Tickets (Owner/Admin Scoped + Scoped Read-Only Client Portal + Mandatory After Photo on Close)
+    match /sup_hallazgos/{hallazgoId} {
+      allow get: if isValidId(hallazgoId) && (
+        isAdmin() ||
+        (isActiveUser() && (resource == null || existing().supervisorUid == request.auth.uid || existing().supervisor == authorizedSupervisorName())) ||
+        (resource != null && (!('eliminado' in existing()) || existing().eliminado != true) && clientMatchesScope(existing()))
+      );
+      allow list: if isAdmin() || (
+        isActiveUser() && (
+          resource.data.supervisorUid == request.auth.uid ||
+          resource.data.supervisor == authorizedSupervisorName()
+        )
+      ) || (
+        isAuthorizedClient() &&
+        resource.data.proyecto == clientAccessData().proyecto &&
+        (clientAccessData().ubicacion == '' || resource.data.ubicacion == clientAccessData().ubicacion) &&
+        (clientAccessData().subUbicacion == '' || resource.data.subUbicacion == clientAccessData().subUbicacion)
+      );
+      allow create: if isValidId(hallazgoId) && isValidSupHallazgo(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isActiveUser() && incoming().supervisorUid == request.auth.uid && incoming().estado == 'Abierto' && (!('eliminado' in incoming()) || incoming().eliminado == false))
+        );
+      allow update: if isValidId(hallazgoId) && isValidSupHallazgo(incoming()) &&
+        incoming().idHallazgo == existing().idHallazgo &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && 'eliminado' in incoming() && incoming().eliminado == true) ||
+          incoming().estado != 'Cerrado' ||
+          (
+            incoming().fotoDespuesUrl.size() >= 10 &&
+            incoming().accionCorrectiva.size() >= 2 &&
+            incoming().cerradoPor.size() >= 2
+          )
+        ) &&
+        (
+          isAdmin() ||
+          (
+            ownsSupervisorRecord(existing()) &&
+            incoming().supervisorUid == existing().supervisorUid &&
+            incoming().supervisor == existing().supervisor &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'estado', 'responsable', 'accionCorrectiva', 'cerradoPor',
+              'fotoAntesUrl', 'fotoDespuesUrl', 'fechaCierre', 'horasResolucion', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(hallazgoId) && isAdmin();
+    }
+
+    // 9. Per-Supervisor Incremental Delta Inbox (Zero Composite Index, Strictly Owner/Admin Scoped)
+    match /sup_bandeja/{supNombre}/cambios/{cambioId} {
+      allow get: if isValidString(supNombre, 2, 100) && isValidId(cambioId) &&
+        (isAdmin() || (isActiveUser() && supNombre == authorizedSupervisorName()));
+      allow list: if isValidString(supNombre, 2, 100) &&
+        (isAdmin() || (isActiveUser() && supNombre == authorizedSupervisorName()));
+      allow create: if isValidString(supNombre, 2, 100) && isValidId(cambioId) &&
+        isValidSupCambio(incoming()) &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (isActiveUser() && supNombre == authorizedSupervisorName()));
+      allow update: if isValidString(supNombre, 2, 100) && isValidId(cambioId) &&
+        isValidSupCambio(incoming()) &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (isActiveUser() && supNombre == authorizedSupervisorName()));
+      allow delete: if isValidString(supNombre, 2, 100) && isValidId(cambioId) && isAdmin();
+    }
+
+    // 10. Daily Aggregated Firestore Usage Metrics (Admin Read, Monotonic Team Increment)
+    match /sup_metricas_uso/{fecha} {
+      allow get: if isValidDateId(fecha) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidDateId(fecha) &&
+        isValidSupMetricaUso(incoming()) &&
+        incoming().fecha == fecha &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || isActiveUser());
+      allow update: if isValidDateId(fecha) &&
+        isValidSupMetricaUso(incoming()) &&
+        incoming().fecha == existing().fecha &&
+        incoming().updatedAt == request.time &&
+        incoming().lecturas >= existing().lecturas &&
+        incoming().escrituras >= existing().escrituras &&
+        incoming().eliminaciones >= existing().eliminaciones &&
+        incoming().ahorroCache >= existing().ahorroCache &&
+        (isAdmin() || isActiveUser());
+      allow delete: if isValidDateId(fecha) && isAdmin();
+    }
+
+    // 11. External Client Portal Allowlist (Admin Full Control, Client Own-Doc Read & UID Link Only)
+    match /sup_clientes_accesos/{email} {
+      allow get: if isValidEmailId(email) && (
+        isAdmin() ||
+        (isSignedIn() && request.auth.token.email is string && authEmailLower() == email)
+      );
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isAdmin() && isValidEmailId(email) &&
+        isValidSupClienteAcceso(incoming()) &&
+        incoming().email == email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidEmailId(email) && isValidSupClienteAcceso(incoming()) &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isVerifiedUser() && isAdmin()) ||
+          (
+            isSignedIn() &&
+            request.auth.token.email is string &&
+            authEmailLower() == email &&
+            existing().estado == 'Activo' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt']) &&
+            incoming().linkedUid == request.auth.uid
+          )
+        );
+      allow delete: if isVerifiedUser() && isAdmin() && isValidEmailId(email);
+    }
+  }
+}

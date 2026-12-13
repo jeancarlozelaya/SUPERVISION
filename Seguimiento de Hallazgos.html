@@ -1,0 +1,326 @@
+<!DOCTYPE html><!-- Supervisión Standalone -->
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#0f172a';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://script.google.com" crossorigin>
+    <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="Imágenes/Icono.png">
+    <link rel="icon" href="Imágenes/Icono.png" type="image/png">
+    <link rel="manifest" href="manifest.json">
+    <script src="js/pibrisa-core.js"></script>
+    <title>Seguimiento de Hallazgos - Pisos Brillantes</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js" defer></script>
+
+    <link rel="stylesheet" href="css/seguimiento-hallazgos.css?v=3.5.3">
+    <link rel="stylesheet" href="css/supervision-theme.css?v=3.5.3">
+    <script src="js/endpoints.js"></script>
+    <script src="js/supervision-catalogos.js?v=3.5.3"></script>
+    <script src="js/supervision-firebase.js?v=3.5.3"></script>
+    <script src="js/supervision-auth.js?v=3.5.3"></script>
+</head>
+<body>
+
+    <div id="overlay">
+        <div class="spinner"></div>
+        <div id="loadingMessage">
+            <h4>Por favor espera un momento...</h4>
+            <p id="loadingSubtext"></p>
+        </div>
+    </div>
+
+    <!-- HEADER -->
+    <header class="sup-topbar">
+        <div class="sup-topbar-inner">
+            <div class="sup-brand">
+                <div class="sup-brand-mark">
+                    <img src="Imágenes/Icono.png" alt="Pisos Brillantes">
+                </div>
+                <div class="sup-brand-text">
+                    <div class="sup-brand-title">Seguimiento de Hallazgos</div>
+                    <div class="sup-brand-sub">Pisos Brillantes</div>
+                </div>
+            </div>
+            <div class="sup-topbar-actions">
+                <button type="button" class="header-btn" id="btnRefrescar" onclick="cargarHallazgosProyecto(true)" title="Actualizar lista" style="display:none;">
+                    <i class="fas fa-sync-alt"></i>
+                </button>
+                <button type="button" class="header-btn" id="btnConfigProyecto" onclick="abrirModalConfigProyecto()" title="Configurar proyecto asignado" style="display:none;">
+                    <i class="fas fa-cog"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container-main">
+
+        <!-- VISTA 1: CONFIGURACIÓN INICIAL DE PROYECTO -->
+        <section id="vistaSetup" class="setup-wrapper" style="display:none;">
+            <div class="setup-card">
+                <div class="setup-icon">
+                    <i class="fas fa-building"></i>
+                </div>
+                <h2 class="setup-title">Configurar Proyecto Asignado</h2>
+                <p class="setup-desc">
+                    Selecciona el proyecto que corresponde a este equipo o dispositivo. Una vez configurado, el personal verá únicamente los hallazgos pendientes de ese proyecto para atenderlos y cerrarlos.
+                </p>
+
+                <form id="formSetupProyecto" onsubmit="guardarConfigInicial(event)">
+                    <div class="mb-3 text-start">
+                        <label for="setupProyectoSelect" class="form-label fw-semibold small">Proyecto</label>
+                        <select id="setupProyectoSelect" class="form-select" required>
+                            <option value="">Cargando proyectos...</option>
+                        </select>
+                    </div>
+                    <div class="mb-4 text-start">
+                        <label for="setupProyectoPassword" class="form-label fw-semibold small">Contraseña del Proyecto</label>
+                        <input type="password" id="setupProyectoPassword" class="form-control" placeholder="Ingresa la contraseña de autorización" autocomplete="off" required>
+                        <div class="form-text">Solo se solicita al configurar o cambiar el proyecto asignado.</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">
+                        <i class="fas fa-check-circle me-2"></i>Guardar y Abrir Seguimiento
+                    </button>
+                </form>
+
+                <div class="mt-3 pt-3 border-top text-center">
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold w-100" onclick="iniciarSesionDesdeSetup()">
+                        <i class="fas fa-user-shield me-2"></i>Ingresar como Administrador o Supervisor
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- VISTA 2: WORKSPACE DE HALLAZGOS DEL PROYECTO -->
+        <section id="vistaWorkspace" style="display:none;">
+
+            <!-- CONTADORES OPERATIVOS -->
+            <div class="kpi-strip mb-4">
+                <div class="kpi-tile">
+                    <div class="kpi-label">Pendientes</div>
+                    <div class="kpi-value kpi-warn" id="kpiPendientes">0</div>
+                    <div class="kpi-sub" id="kpiPendientesSub">Por corregir</div>
+                </div>
+                <div class="kpi-tile">
+                    <div class="kpi-label">En Proceso</div>
+                    <div class="kpi-value" id="kpiEnProceso">0</div>
+                    <div class="kpi-sub">En atención actual</div>
+                </div>
+                <div class="kpi-tile">
+                    <div class="kpi-label">Cerrados</div>
+                    <div class="kpi-value kpi-ok" id="kpiCerrados">0</div>
+                    <div class="kpi-sub">Con evidencia de cierre</div>
+                </div>
+            </div>
+
+            <!-- BARRA DE FILTROS -->
+            <div class="toolbar-card mb-3">
+                <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-2">
+                    <div class="segmented-filters" role="group" aria-label="Filtrar hallazgos">
+                        <button type="button" class="seg-filter active" data-estado="PENDIENTES" onclick="cambiarFiltroEstado('PENDIENTES')">Pendientes</button>
+                        <button type="button" class="seg-filter" data-estado="Abierto" onclick="cambiarFiltroEstado('Abierto')">Abiertos</button>
+                        <button type="button" class="seg-filter" data-estado="En Proceso" onclick="cambiarFiltroEstado('En Proceso')">En Proceso</button>
+                        <button type="button" class="seg-filter" data-estado="Cerrado" onclick="cambiarFiltroEstado('Cerrado')">Cerrados</button>
+                        <button type="button" class="seg-filter" data-estado="VENCIDOS" onclick="cambiarFiltroEstado('VENCIDOS')">Vencidos</button>
+                    </div>
+                    <div class="toolbar-right-controls">
+                        <div id="workspaceSelectorProyectoWrap" class="toolbar-project-wrap" style="display:none;">
+                            <select id="workspaceProyectoSelect" class="form-select" aria-label="Filtrar por proyecto"></select>
+                        </div>
+                        <div class="input-group search-wrap">
+                            <span class="input-group-text"><i class="fas fa-search"></i></span>
+                            <input type="text" id="buscarHallazgoInput" class="form-control" placeholder="Buscar ubicación, área, ticket...">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- LISTA DE TARJETAS -->
+            <div id="hallazgosGrid" class="hallazgos-grid"></div>
+
+            <div id="estadoVacio" class="empty-state" style="display:none;">
+                <i class="fas fa-check-circle empty-icon"></i>
+                <h5 class="mb-1" id="estadoVacioTitulo">Sin hallazgos pendientes</h5>
+                <p class="text-muted small mb-0" id="estadoVacioDesc">Todas las áreas de este proyecto están al día.</p>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- ==================== MODAL ATENDER / CERRAR HALLAZGO ==================== -->
+    <div class="modal fade" id="modalAtender" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title mb-0" id="maTitulo">Atender Hallazgo</h5>
+                        <div class="small text-muted" id="maSubtitulo"></div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="maId">
+
+                    <div class="ma-problem-box mb-3">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                            <span class="small fw-semibold text-uppercase text-muted">Hallazgo reportado</span>
+                            <span id="maPrioridadBadge" class="prio-text"></span>
+                        </div>
+                        <div class="fw-bold" id="maDescripcion"></div>
+                        <div class="small text-muted mt-1" id="maObservacion"></div>
+                        <div class="small text-muted mt-2" id="maMeta"></div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <div class="foto-compare-card">
+                                <div class="foto-compare-head">
+                                    <span class="fw-semibold text-danger"><i class="fas fa-times-circle me-1"></i>Evidencia ANTES</span>
+                                    <span class="small text-muted" id="maFechaCreacion"></span>
+                                </div>
+                                <div class="foto-compare-frame" id="maFotoAntesBox">
+                                    <span class="text-muted small">Sin fotografía registrada</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="evidencia-bloque h-100" id="evidenciaDespuesBloque">
+                                <div class="evidencia-header">
+                                    <div class="evidencia-header-info">
+                                        <span class="evidencia-titulo"><i class="fas fa-check-circle"></i> Evidencia DESPUÉS</span>
+                                        <span class="evidencia-contador" id="maFotoDespuesCount">0</span>
+                                    </div>
+                                    <div class="evidencia-header-actions">
+                                        <button type="button" class="evidencia-btn-add" onclick="document.getElementById('maFotoDespuesInput').click()">
+                                            <i class="fas fa-plus"></i> Agregar
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="evidencia-dropzone" id="maFotoDespuesDropzone" onclick="document.getElementById('maFotoDespuesInput').click()">
+                                    <i class="fas fa-cloud-upload-alt"></i>
+                                    <div class="dz-titulo">Arrastra la imagen o haz clic</div>
+                                    <div class="dz-subtitulo">Obligatoria para cerrar el hallazgo</div>
+                                </div>
+                                <input type="file" id="maFotoDespuesInput" accept="image/*" style="display:none;">
+                                <div class="evidencia-grid" id="maFotoDespuesGrid"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label for="maEstado" class="form-label fw-semibold small">Estado del Hallazgo</label>
+                            <select id="maEstado" class="form-select">
+                                <option value="Abierto">Abierto</option>
+                                <option value="En Proceso">En Proceso</option>
+                                <option value="Cerrado">Cerrado (Corregido)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-7">
+                            <label for="maCerradoPor" class="form-label fw-semibold small">Corregido por (Nombre)</label>
+                            <input type="text" id="maCerradoPor" class="form-control" placeholder="Nombre de quien realizó la corrección">
+                        </div>
+                        <div class="col-12">
+                            <label for="maAccionCorrectiva" class="form-label fw-semibold small">Acción Correctiva Realizada</label>
+                            <textarea id="maAccionCorrectiva" class="form-control" rows="3" placeholder="Ej. Se lavó y desinfectó el área, se retiró el sarro de la grifería y se secó el piso..."></textarea>
+                            <div class="form-text" id="maSlaInfo"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer d-flex justify-content-between flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-success btn-sm fw-semibold px-3" onclick="guardarAtencionHallazgo()">
+                        <i class="fas fa-check-circle me-1"></i>Guardar Actualización
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL CAMBIAR PROYECTO ==================== -->
+    <div class="modal fade" id="modalConfigProyecto" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-cog me-2 text-primary"></i>Proyecto Asignado</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <form id="formCambiarProyecto" onsubmit="guardarCambioProyecto(event)">
+                    <div class="modal-body">
+                        <p class="small text-muted mb-3">
+                            Cambia el proyecto asignado a este dispositivo. Se requiere contraseña para confirmar el cambio.
+                        </p>
+                        <div class="mb-3">
+                            <label for="cfgProyectoSelect" class="form-label fw-semibold small">Proyecto</label>
+                            <select id="cfgProyectoSelect" class="form-select" required></select>
+                        </div>
+                        <div class="mb-2">
+                            <label for="cfgProyectoPassword" class="form-label fw-semibold small">Contraseña</label>
+                            <input type="password" id="cfgProyectoPassword" class="form-control" placeholder="Contraseña del proyecto" autocomplete="off" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer d-flex justify-content-between">
+                        <button type="button" class="btn btn-outline-danger btn-sm" id="btnDesvincularProyecto" onclick="desvincularProyecto()">
+                            <i class="fas fa-unlink me-1"></i>Desvincular
+                        </button>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-primary btn-sm fw-semibold">
+                                <i class="fas fa-save me-1"></i>Guardar
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL VISOR PDF (PDF.JS) ==================== -->
+    <div class="modal fade" id="modalPDF" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-fullscreen">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalPdfTitle"><i class="fas fa-file-pdf me-2"></i>Comprobante Antes vs. Después</h5>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-success" id="btnDescargarPdfModal">
+                            <i class="fas fa-download me-1"></i>Descargar PDF
+                        </button>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                </div>
+                <div class="modal-body modal-pdf-body" id="pdfModalBody"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function(){
+            try {
+                var s = window.SUPERVISION_AUTH && window.SUPERVISION_AUTH.getSession();
+                var cfg = localStorage.getItem('pibrisa_hallazgos_proyecto_cfg');
+                var w = document.getElementById('vistaWorkspace');
+                var st = document.getElementById('vistaSetup');
+                if ((s || cfg) && w) { w.style.display = 'block'; if (st) st.style.display = 'none'; }
+                else if (st) { st.style.display = 'flex'; if (w) w.style.display = 'none'; }
+            } catch (e) {}
+        })();
+    </script>
+    <script src="js/seguimiento-hallazgos.js?v=3.5.3" defer></script>
+</body>
+</html>

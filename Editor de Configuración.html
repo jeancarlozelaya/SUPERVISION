@@ -1,0 +1,782 @@
+<!DOCTYPE html><!-- Supervisión Standalone -->
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';var leg=localStorage.getItem('modoOscuro');if(t==='oscuro'||(!t&&leg==='true')||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#0f172a';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="Imágenes/Icono.png">
+    <link rel="icon" href="Imágenes/Icono.png" type="image/png">
+    <link rel="manifest" href="manifest.json">
+    <script src="js/pibrisa-core.js"></script>
+    <title>Editor de Configuración - Pisos Brillantes</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" defer></script>
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="css/editor-supervision.css?v=3.5.3">
+    <link rel="stylesheet" href="css/supervision-theme.css?v=3.5.3">
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
+    <script src="js/endpoints.js"></script>
+    <script src="js/supervision-catalogos.js?v=3.5.3"></script>
+    <script src="js/supervision-firebase.js?v=3.5.3"></script>
+    <script src="js/supervision-auth.js?v=3.5.3"></script>
+</head>
+<body>
+    <!-- Overlay de carga -->
+    <div id="overlay">
+        <div class="spinner"></div>
+        <div id="loadingMessage">
+            <h4>Por favor espera un momento...</h4>
+            <p id="loadingSubtext"></p>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="sup-topbar">
+        <div class="sup-topbar-inner">
+            <div class="sup-brand">
+                <div class="sup-brand-mark">
+                    <img src="Imágenes/Icono.png" alt="Pisos Brillantes">
+                </div>
+                <div class="sup-brand-text">
+                    <div class="sup-brand-title">Editor de Configuración</div>
+                    <div class="sup-brand-sub">Pisos Brillantes</div>
+                </div>
+            </div>
+            <div class="sup-topbar-actions"></div>
+        </div>
+    </header>
+
+    <main class="container-main">
+        <!-- Gate de acceso (si no hay sesión o no es admin) -->
+        <section id="gateContainer" class="gate-card" style="display:none;"></section>
+
+        <!-- Contenido principal del Editor (solo Administrador) -->
+        <section id="editorApp" style="display:none;">
+            <!-- Barra unificada de estado, búsqueda y publicación -->
+            <div class="publish-bar" id="publishBar">
+                <div class="publish-status">
+                    <span class="status-dot"></span>
+                    <div>
+                        <div class="publish-status-title" id="lblSyncTitle">Sincronizado en la nube</div>
+                        <div class="publish-status-sub" id="lblSyncSub">Los cambios publicados se aplican al instante en todos los dispositivos.</div>
+                    </div>
+                </div>
+                <div class="publish-actions">
+                    <div class="btn-group" role="group" aria-label="Deshacer y rehacer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="btnUndo" title="Deshacer (Ctrl+Z)" disabled>
+                            <i class="fas fa-undo"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="btnRedo" title="Rehacer (Ctrl+Y)" disabled>
+                            <i class="fas fa-redo"></i>
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm fw-bold" id="btnPublicarFirebase">
+                        <i class="fas fa-cloud-upload-alt me-1"></i>Publicar cambios
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="btnRestaurarProgreso" title="Ver historial en la nube y progreso guardado">
+                        <i class="fas fa-clock-rotate-left me-1"></i>Historial <span class="progress-badge" id="badgeProgresoCount" style="display:none;">0</span>
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="btnDescartarCambios" disabled>
+                        <i class="fas fa-rotate-left me-1"></i>Descartar
+                    </button>
+                    <div class="btn-group">
+                        <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="fas fa-ellipsis-v me-1"></i>Más
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li>
+                                <button type="button" class="dropdown-item" id="btnGuardarProgreso">
+                                    <i class="fas fa-bookmark me-2 text-primary"></i>Guardar punto de progreso local
+                                </button>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <button type="button" class="dropdown-item" id="btnExportarJson">
+                                    <i class="fas fa-download me-2 text-primary"></i>Guardar copia en archivo
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button" class="dropdown-item" id="btnImportarJson">
+                                    <i class="fas fa-upload me-2 text-success"></i>Cargar copia desde archivo
+                                </button>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <button type="button" class="dropdown-item text-danger" id="btnRestaurarBase">
+                                    <i class="fas fa-shield-halved me-2"></i>Restaurar configuración inicial
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+                    <input type="file" id="inputImportJson" accept=".json,application/json" style="display:none;">
+                </div>
+            </div>
+
+            <!-- Escudo Verificador anti-errores -->
+            <div class="health-bar" id="editorHealthBar" style="display:none;"></div>
+
+            <!-- Navegación principal (5 pestañas ordenadas) -->
+            <div class="editor-nav-row">
+                <div class="editor-tabs-wrap">
+                    <div class="editor-tabs" role="tablist">
+                        <button type="button" class="editor-tab-btn active" data-tab="proyectos">
+                            <i class="fas fa-building"></i>Sitios
+                            <span class="tab-count-badge" id="statProyectos">0</span>
+                        </button>
+                        <button type="button" class="editor-tab-btn" data-tab="filtros">
+                            <i class="fas fa-sliders-h"></i>Páginas por Sitio
+                            <span class="tab-count-badge" id="statFiltros">0</span>
+                        </button>
+                        <button type="button" class="editor-tab-btn" data-tab="paginas">
+                            <i class="fas fa-layer-group"></i>Páginas y Preguntas
+                            <span class="tab-count-badge" id="statPaginas">0</span>
+                        </button>
+                        <button type="button" class="editor-tab-btn" data-tab="listas">
+                            <i class="fas fa-list-ul"></i>Listas Múltiples
+                        </button>
+                        <button type="button" class="editor-tab-btn" data-tab="geocercas">
+                            <i class="fas fa-location-crosshairs"></i>Geocercas GPS
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <!-- Contadores ocultos de compatibilidad para estadísticas internas -->
+            <span id="statUbicaciones" style="display:none;">0</span>
+            <span id="statPreguntas" style="display:none;">0</span>
+
+            <!-- ==================== TAB 1: SITIOS (PROYECTOS → UBICACIONES → SUB-UBICACIONES) ==================== -->
+            <div class="editor-tab-pane active" id="tab-proyectos">
+                <div class="editor-grid-3">
+                    <!-- Columna 1: Proyectos -->
+                    <div class="editor-card">
+                        <div class="editor-card-head">
+                            <h2 class="editor-card-title"><i class="fas fa-building"></i>1. Proyectos</h2>
+                            <button type="button" class="btn btn-sm btn-primary" id="btnNuevoProyecto">
+                                <i class="fas fa-plus me-1"></i>Nuevo
+                            </button>
+                        </div>
+                        <div class="mb-2">
+                            <input type="search" class="form-control form-control-sm" id="buscarProyectoInput" placeholder="Filtrar proyectos...">
+                        </div>
+                        <div class="item-list scrollable" id="listaProyectos"></div>
+                    </div>
+
+                    <!-- Columna 2: Ubicaciones -->
+                    <div class="editor-card">
+                        <div class="editor-card-head">
+                            <h2 class="editor-card-title">
+                                <i class="fas fa-map-marker-alt"></i>
+                                <span id="tituloUbicaciones">2. Ubicaciones</span>
+                            </h2>
+                        </div>
+                        <div id="panelUbicacionesEmpty" class="empty-state">
+                            <i class="fas fa-hand-pointer"></i>
+                            Selecciona un proyecto a la izquierda.
+                        </div>
+                        <div id="panelUbicacionesContent" style="display:none;">
+                            <form id="formAgregarUbicacion" class="input-group input-group-sm mb-2">
+                                <input type="text" class="form-control" id="inputNuevaUbicacion" placeholder="Agregar ubicación..." maxlength="120" required>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-plus"></i>
+                                </button>
+                            </form>
+                            <div class="item-list scrollable" id="listaUbicaciones"></div>
+                        </div>
+                    </div>
+
+                    <!-- Columna 3: Sub-Ubicaciones -->
+                    <div class="editor-card">
+                        <div class="editor-card-head">
+                            <h2 class="editor-card-title">
+                                <i class="fas fa-sitemap"></i>
+                                <span id="tituloSubUbicacionesCol">3. Sub-Ubicaciones</span>
+                            </h2>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnOrdenarSubUbiAZ" title="Ordenar A-Z" style="display:none;">
+                                <i class="fas fa-arrow-down-a-z"></i>
+                            </button>
+                        </div>
+                        <!-- Selectores sincronizados con la cascada (ocultos pero compatibles) -->
+                        <div style="display:none;">
+                            <select id="subProyectoSelect"></select>
+                            <select id="subUbicacionSelect"></select>
+                        </div>
+                        <div id="panelSubUbiEmpty" class="empty-state">
+                            <i class="fas fa-sitemap"></i>
+                            Selecciona una ubicación en el centro para administrar sus sub-ubicaciones (opcional).
+                        </div>
+                        <div id="panelSubUbiEditor" style="display:none;">
+                            <form id="formAgregarSubUbicacion" class="input-group input-group-sm mb-2">
+                                <input type="text" class="form-control" id="inputNuevaSubUbicacion" placeholder="Ej. Nivel 1, Torre A..." maxlength="120" required>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-plus"></i>
+                                </button>
+                            </form>
+                            <div class="small text-muted mb-2">
+                                Arrastra <i class="fas fa-grip-vertical"></i> o usa flechas para ordenar.
+                            </div>
+                            <div class="item-list scrollable" id="listaSubUbicacionesActual"></div>
+                        </div>
+                        <details class="sub-summary-details mt-3">
+                            <summary class="small fw-semibold text-muted">Ver todas las sub-ubicaciones activas</summary>
+                            <div class="item-list scrollable mt-2" id="resumenSubUbicaciones" style="max-height:220px;"></div>
+                        </details>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 2: PÁGINAS POR SITIO (ASIGNACIÓN DIRECTA) ==================== -->
+            <div class="editor-tab-pane" id="tab-filtros">
+                <div class="editor-grid-sitio-pag">
+                    <!-- Panel izquierdo: Selector de destino + checklist directo de páginas -->
+                    <div class="editor-card">
+                        <div class="editor-card-head">
+                            <div>
+                                <h2 class="editor-card-title"><i class="fas fa-sliders-h"></i>Elegir páginas por Proyecto, Ubicación o Sub-Ubicación</h2>
+                                <div class="small text-muted mt-1">
+                                    Selecciona el destino y marca únicamente las páginas que ocupas evaluar ahí. Los cambios se aplican al instante en el borrador.
+                                </div>
+                            </div>
+                            <div class="d-flex gap-2 flex-wrap">
+                                <button type="button" class="btn btn-outline-primary btn-sm" id="btnClonarFiltrosProyecto" title="Copiar configuración de este proyecto a otro">
+                                    <i class="fas fa-copy me-1"></i>Copiar a otro proyecto
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold" for="filtroProyectoSelect">Proyecto</label>
+                                <select class="form-select form-select-sm" id="filtroProyectoSelect"></select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold" for="sitioPagUbicacionSelect">Ubicación</label>
+                                <select class="form-select form-select-sm" id="sitioPagUbicacionSelect"></select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold" for="sitioPagSubUbicacionSelect">Sub-Ubicación</label>
+                                <select class="form-select form-select-sm" id="sitioPagSubUbicacionSelect"></select>
+                            </div>
+                        </div>
+
+                        <div class="sitio-pag-banner mb-3" id="sitioPagBanner">
+                            <div class="sitio-pag-banner-info">
+                                <i class="fas fa-circle-info"></i>
+                                <span id="sitioPagBannerText">Selecciona el destino final para elegir sus páginas.</span>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" id="btnSitioPagQuitarRegla" style="display:none;">
+                                <i class="fas fa-rotate-left me-1"></i>Restablecer
+                            </button>
+                        </div>
+
+                        <div class="sitio-pag-toolbar mb-2" id="sitioPagToolbar">
+                            <div class="sitio-pag-search">
+                                <input type="search" class="form-control form-control-sm" id="buscarPaginaSitioInput" placeholder="Buscar página por nombre...">
+                            </div>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="tag-chip tag-blue" id="lblSitioPagCount">0 seleccionadas</span>
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="btnSitioPagTodas">Todas</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnSitioPagNinguna">Ninguna</button>
+                            </div>
+                        </div>
+
+                        <div class="sitio-pag-grid" id="sitioPaginasChecklist"></div>
+                    </div>
+
+                    <!-- Panel derecho: Reglas activas del proyecto seleccionado -->
+                    <div class="editor-card">
+                        <div class="editor-card-head">
+                            <h2 class="editor-card-title"><i class="fas fa-filter"></i>Reglas personalizadas</h2>
+                        </div>
+                        <div class="mb-2" id="wrapFiltroUbicacionLista" style="display:none;">
+                            <select class="form-select form-select-sm" id="filtroUbicacionFilterSelect">
+                                <option value="">Todas las ubicaciones</option>
+                            </select>
+                        </div>
+                        <p class="helper-text">
+                            Haz clic en cualquier regla para editar sus páginas a la izquierda. Prioridad: <strong>Sub-Ubicación</strong> &gt; <strong>Ubicación</strong> &gt; <strong>Proyecto</strong>.
+                        </p>
+                        <div class="item-list scrollable" id="listaFiltrosProyecto"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 3: PÁGINAS Y PREGUNTAS (CATÁLOGO UNIFICADO) ==================== -->
+            <div class="editor-tab-pane" id="tab-paginas">
+                <div class="editor-grid-catalog">
+                    <!-- Columna izquierda: Catálogo de páginas -->
+                    <div class="editor-card">
+                        <div class="editor-card-head">
+                            <div>
+                                <h2 class="editor-card-title"><i class="fas fa-layer-group"></i>Páginas / Áreas</h2>
+                                <div class="small text-muted mt-1">
+                                    Haz clic en una página para editar sus preguntas. Arrastra <i class="fas fa-grip-vertical"></i> para definir el orden general.
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-primary btn-sm" id="btnNuevaPagina">
+                                <i class="fas fa-plus me-1"></i>Nueva página
+                            </button>
+                        </div>
+                        <div class="item-list scrollable" id="listaPaginas"></div>
+                    </div>
+
+                    <!-- Columna derecha: Preguntas de la página seleccionada -->
+                    <div class="editor-card">
+                        <div class="editor-card-head">
+                            <div>
+                                <h2 class="editor-card-title">
+                                    <i class="fas fa-list-check"></i>
+                                    <span id="tituloPreguntasArea">Preguntas del área</span>
+                                </h2>
+                                <div class="small text-muted mt-1">
+                                    Las preguntas pertenecen a su página. Usa <strong>Páginas por Sitio</strong> para activar o desactivar páginas por proyecto o ubicación.
+                                </div>
+                            </div>
+                            <div class="d-flex gap-2 flex-wrap">
+                                <button type="button" class="btn btn-outline-primary btn-sm" id="btnAgregarVariasPreguntas" title="Pegar varias preguntas a la vez (una por línea)">
+                                    <i class="fas fa-paste me-1"></i>Pegar varias
+                                </button>
+                                <button type="button" class="btn btn-primary btn-sm" id="btnNuevaPregunta">
+                                    <i class="fas fa-plus me-1"></i>Nueva
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 align-items-end mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold" for="pregAreaSelect">Página seleccionada</label>
+                                <select class="form-select form-select-sm" id="pregAreaSelect"></select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold" for="buscarPreguntaInput">Buscar pregunta</label>
+                                <input type="search" class="form-control form-control-sm" id="buscarPreguntaInput" placeholder="Filtrar texto de pregunta...">
+                            </div>
+                        </div>
+
+                        <form id="formQuickAddPregunta" class="quick-add-box mb-3">
+                            <input type="text" class="form-control form-control-sm" id="inputQuickPregunta" placeholder="Escribe una nueva pregunta y presiona Enter..." maxlength="280">
+                            <button type="submit" class="btn btn-primary btn-sm fw-semibold flex-shrink-0">
+                                <i class="fas fa-plus me-1"></i>Agregar
+                            </button>
+                        </form>
+                        <div class="item-list scrollable" id="listaPreguntas"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 4: LISTAS MÚLTIPLES ==================== -->
+            <div class="editor-tab-pane" id="tab-listas">
+                <div class="editor-grid-2">
+                    <div class="editor-card">
+                        <div class="editor-card-head">
+                            <h2 class="editor-card-title"><i class="fas fa-list-ul"></i>Configurar Lista o Modo Abierto</h2>
+                        </div>
+                        <p class="helper-text">
+                            Todas las páginas pueden configurarse aquí con <strong>Lista fija</strong> o <strong>Campo abierto</strong> para un sitio específico. Si una página no tiene regla aquí, el supervisor la evaluará de forma estándar (una sola vez).
+                        </p>
+                        <div class="row g-2 mb-2">
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-bold" for="listaProyectoSelect">Proyecto</label>
+                                <select class="form-select form-select-sm" id="listaProyectoSelect"></select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-bold" for="listaUbicacionSelect">Ubicación</label>
+                                <select class="form-select form-select-sm" id="listaUbicacionSelect"></select>
+                            </div>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-bold" for="listaSubUbicacionSelect">Sub-Ubicación (opcional)</label>
+                                <select class="form-select form-select-sm" id="listaSubUbicacionSelect"></select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-bold" for="listaPaginaSelect">Página / Área</label>
+                                <select class="form-select form-select-sm" id="listaPaginaSelect"></select>
+                            </div>
+                        </div>
+
+                        <div id="panelListaConfig" style="display:none;">
+                            <div class="mode-switch-cards">
+                                <div class="mode-card active" id="modeCardLista" data-mode="lista">
+                                    <div class="mode-card-title"><i class="fas fa-list-ul text-primary"></i>Lista fija</div>
+                                    <div class="mode-card-desc">El supervisor selecciona elementos predefinidos (ej. Hombres, Mujeres).</div>
+                                </div>
+                                <div class="mode-card" id="modeCardAbierto" data-mode="abierto">
+                                    <div class="mode-card-title"><i class="fas fa-keyboard text-success"></i>Campo abierto</div>
+                                    <div class="mode-card-desc">El supervisor escribe el nombre libre de cada elemento al agregarlo.</div>
+                                </div>
+                            </div>
+
+                            <div id="panelModoListaItems">
+                                <form id="formAgregarOpcionLista" class="input-group input-group-sm mb-2">
+                                    <input type="text" class="form-control" id="inputNuevaOpcionLista" placeholder="Ej. Hombres, Nivel 1, Elevador A..." maxlength="120" required>
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="fas fa-plus me-1"></i>Agregar
+                                    </button>
+                                </form>
+                                <div class="item-list mb-3" id="listaOpcionesEspecificas"></div>
+                            </div>
+
+                            <div id="panelModoAbiertoInfo" class="alert alert-success py-2 px-3 small mb-3" style="display:none;">
+                                <i class="fas fa-check-circle me-1"></i>
+                                En modo <strong>campo abierto</strong>, el supervisor podrá agregar tantos elementos como necesite escribiendo su nombre libremente.
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                                <span class="lista-autosave-pill" id="listaAutoSaveBadge">
+                                    <i class="fas fa-check-circle"></i> Guardado automático en borrador
+                                </span>
+                                <button type="button" class="btn btn-outline-danger btn-sm" id="btnEliminarReglaLista" style="display:none;">
+                                    <i class="fas fa-trash me-1"></i>Usar modo estándar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="editor-card">
+                        <div class="editor-card-head">
+                            <h2 class="editor-card-title"><i class="fas fa-table-list"></i>Reglas configuradas</h2>
+                            <select class="form-select form-select-sm" id="filtroResumenListasProyecto" style="width:auto; min-width:170px;"></select>
+                        </div>
+                        <div class="item-list scrollable" id="resumenListasEspecificas"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 5: GEOCERCAS GPS ==================== -->
+            <div class="editor-tab-pane" id="tab-geocercas">
+                <div class="editor-grid-2">
+                    <div class="editor-card">
+                        <div class="editor-card-head">
+                            <div>
+                                <h2 class="editor-card-title"><i class="fas fa-location-crosshairs"></i>Configurar Geocerca GPS</h2>
+                                <div class="small text-muted mt-1">
+                                    Define un radio GPS general por <strong>Proyecto</strong> o específico por <strong>Ubicación</strong> / <strong>Sub-Ubicación</strong>. Siempre prevalece la regla más específica.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-sm-4">
+                                <label class="form-label small fw-bold" for="geoProyectoSelect">Proyecto</label>
+                                <select class="form-select form-select-sm" id="geoProyectoSelect"></select>
+                            </div>
+                            <div class="col-sm-4">
+                                <label class="form-label small fw-bold" for="geoUbicacionSelect">Ubicación</label>
+                                <select class="form-select form-select-sm" id="geoUbicacionSelect"></select>
+                            </div>
+                            <div class="col-sm-4">
+                                <label class="form-label small fw-bold" for="geoSubUbicacionSelect">Sub-Ubicación</label>
+                                <select class="form-select form-select-sm" id="geoSubUbicacionSelect"></select>
+                            </div>
+                        </div>
+
+                        <div class="geo-scope-banner mb-3" id="geoScopeBanner">
+                            <i class="fas fa-circle-info"></i>
+                            <span id="geoScopeBannerText">Selecciona un proyecto para configurar su geocerca.</span>
+                        </div>
+
+                        <div class="geo-paste-row mb-2">
+                            <input type="text" class="form-control form-control-sm" id="geoPasteCoordsInput" placeholder="Pegar enlace de Google Maps o coordenadas (ej. 14.0818, -87.2068)">
+                            <button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0" id="btnGeoParsePaste" title="Extraer latitud y longitud">
+                                <i class="fas fa-paste me-1"></i>Ubicar
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="btnGeoUsarMiUbicacion" title="Centrar en mi ubicación GPS actual">
+                                <i class="fas fa-crosshairs me-1"></i>Mi GPS
+                            </button>
+                        </div>
+
+                        <div class="geo-map-wrap mb-3">
+                            <div id="geoEditorMap" class="geo-editor-map"></div>
+                            <div class="geo-map-switcher" role="group" aria-label="Estilo de mapa">
+                                <button type="button" class="geo-map-sw-btn active" id="btnGeoMapCalles" data-geo-map-mode="calles">
+                                    <i class="fas fa-map"></i> Calles
+                                </button>
+                                <button type="button" class="geo-map-sw-btn" id="btnGeoMapSat" data-geo-map-mode="satelite">
+                                    <i class="fas fa-satellite"></i> Satélite
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-4">
+                                <label class="form-label small fw-bold" for="geoLatInput">Latitud</label>
+                                <input type="number" step="0.000001" min="-90" max="90" class="form-control form-control-sm geo-num" id="geoLatInput" placeholder="14.081800">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-bold" for="geoLngInput">Longitud</label>
+                                <input type="number" step="0.000001" min="-180" max="180" class="form-control form-control-sm geo-num" id="geoLngInput" placeholder="-87.206800">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-bold" for="geoRadioInput">Radio (metros)</label>
+                                <input type="number" step="10" min="25" max="50000" class="form-control form-control-sm geo-num" id="geoRadioInput" value="200">
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-bold mb-0" for="geoRadioSlider">Ajuste visual del radio</label>
+                                <span class="small fw-semibold text-primary geo-num" id="geoRadioLabel">200 m</span>
+                            </div>
+                            <input type="range" class="form-range" id="geoRadioSlider" min="25" max="2000" step="25" value="200">
+                        </div>
+
+                        <div class="geo-options-box mb-3">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="geoActivoCheck" checked>
+                                <label class="form-check-label small fw-semibold" for="geoActivoCheck">Geocerca activa para este sitio</label>
+                            </div>
+                            <div class="small text-muted mt-2">
+                                <i class="fas fa-shield-alt text-primary me-1"></i>
+                                El requisito obligatorio de iniciar y enviar dentro del rango se activa o desactiva globalmente desde <strong>Cuenta y seguridad → Admin → Geocerca obligatoria en reportes</strong>. Cuando está desactivado, igualmente se registra la distancia al inicio y al envío.
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <button type="button" class="btn btn-primary fw-bold" id="btnGuardarGeocerca">
+                                <i class="fas fa-check me-1"></i>Guardar geocerca en borrador
+                            </button>
+                            <button type="button" class="btn btn-outline-danger btn-sm" id="btnEliminarGeocercaActual" style="display:none;">
+                                <i class="fas fa-trash me-1"></i>Eliminar esta geocerca
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="editor-card">
+                        <div class="editor-card-head">
+                            <h2 class="editor-card-title"><i class="fas fa-map-pin"></i>Geocercas configuradas</h2>
+                            <select class="form-select form-select-sm" id="filtroResumenGeocercasProyecto" style="width:auto; min-width:170px;"></select>
+                        </div>
+                        <p class="helper-text">
+                            Prioridad de validación en reportes: <strong>Sub-Ubicación</strong> &gt; <strong>Ubicación</strong> &gt; <strong>Proyecto (General)</strong>. Se evalúa al iniciar y al enviar la supervisión.
+                        </p>
+                        <div class="item-list scrollable" id="resumenGeocercasLista"></div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- ==================== MODAL: AGREGAR / EDITAR PÁGINA ==================== -->
+    <div class="modal fade" id="modalPagina" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="modalPaginaTitle">Nueva página</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <form id="formModalPagina">
+                    <div class="modal-body">
+                        <input type="hidden" id="editPaginaIndex" value="-1">
+                        <input type="hidden" id="pagTipoSelect" value="multiple">
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small" for="pagTituloInput">Nombre del área o página</label>
+                            <input type="text" class="form-control" id="pagTituloInput" placeholder="Ej. Comedor y Cafetería, Baños, Estacionamiento" maxlength="120" required>
+                            <div class="form-text">Es el título exacto que verá el supervisor en su celular.</div>
+                        </div>
+
+                        <div class="mb-2" id="pagNombreItemWrap">
+                            <label class="form-label fw-bold small" for="pagNombreItemInput">Nombre del elemento en singular (opcional)</label>
+                            <input type="text" class="form-control" id="pagNombreItemInput" placeholder="Ej. Baño, Elevador, Pasillo, Oficina" maxlength="80">
+                            <div class="form-text">Se usa cuando actives una <strong>Lista fija</strong> o <strong>Campo abierto</strong> para esta página en la pestaña Listas Múltiples.</div>
+                            <div class="supervisor-preview-chip mt-2" id="pagBotonSupervisorPreview">
+                                <i class="fas fa-mobile-screen-button"></i>
+                                <span>En modo múltiple verá: <strong>Guardar Elemento</strong></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary fw-bold">
+                            <i class="fas fa-check me-1"></i>Guardar página
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: AGREGAR / EDITAR FILTRO ==================== -->
+    <div class="modal fade" id="modalFiltro" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="modalFiltroTitle">Elegir áreas visibles</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <form id="formModalFiltro">
+                    <div class="modal-body">
+                        <input type="hidden" id="editFiltroKeyOriginal" value="">
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small d-block mb-2">¿A dónde aplica esta regla?</label>
+                            <div class="scope-cards-grid">
+                                <label class="scope-card" for="alcanceProyecto">
+                                    <input class="form-check-input" type="radio" name="filtroAlcance" id="alcanceProyecto" value="proyecto">
+                                    <div>
+                                        <div class="scope-card-title">Todo el proyecto</div>
+                                        <div class="scope-card-desc">Aplica a todas sus sucursales</div>
+                                    </div>
+                                </label>
+                                <label class="scope-card" for="alcanceUbicacion">
+                                    <input class="form-check-input" type="radio" name="filtroAlcance" id="alcanceUbicacion" value="ubicacion" checked>
+                                    <div>
+                                        <div class="scope-card-title">Solo una ubicación</div>
+                                        <div class="scope-card-desc">Ej. una sucursal específica</div>
+                                    </div>
+                                </label>
+                                <label class="scope-card" for="alcanceSubUbicacion">
+                                    <input class="form-check-input" type="radio" name="filtroAlcance" id="alcanceSubUbicacion" value="sububicacion">
+                                    <div>
+                                        <div class="scope-card-title">Una sub-ubicación</div>
+                                        <div class="scope-card-desc">Ej. un nivel o torre puntual</div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-2" id="filtroUbicacionRow">
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-bold" for="filtroModalUbicacion">Ubicación</label>
+                                <select class="form-select" id="filtroModalUbicacion"></select>
+                            </div>
+                            <div class="col-sm-6" id="filtroModalSubUbiWrap" style="display:none;">
+                                <label class="form-label small fw-bold" for="filtroModalSubUbicacion">Sub-Ubicación</label>
+                                <select class="form-select" id="filtroModalSubUbicacion"></select>
+                            </div>
+                        </div>
+                        <div class="small mb-3 px-3 py-2 rounded-3 border bg-light text-secondary" id="filtroModalScopeHint" style="display:none;"></div>
+
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <div>
+                                <label class="form-label fw-bold small mb-0">Marca las páginas que verá el supervisor</label>
+                                <span class="tag-chip tag-blue ms-1" id="lblContadorPaginasFiltro">0 seleccionadas</span>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="btnFiltroMarcarTodas">Marcar todas</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnFiltroDesmarcarTodas">Desmarcar todas</button>
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <input type="search" class="form-control form-control-sm" id="buscarPaginaFiltroModal" placeholder="Buscar página por nombre...">
+                        </div>
+                        <div class="pages-check-grid" id="filtroPaginasCheckboxes"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary fw-bold">
+                            <i class="fas fa-check me-1"></i>Guardar regla
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Resumen de cambios antes de publicar -->
+    <div class="modal fade" id="modalPublicarResumen" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fas fa-cloud-upload-alt me-2 text-primary"></i>Revisión final antes de publicar
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="diffHealthWarnings" class="mb-3" style="display:none;"></div>
+                    <div id="diffResumenStats" class="diff-summary-strip mb-3"></div>
+                    <div id="diffResumenLista" class="diff-list mb-3"></div>
+                    <div class="autosave-info-banner mb-3">
+                        <i class="fas fa-shield-halved text-primary"></i>
+                        <div class="small">
+                            <strong>Publicación segura:</strong> Se creará automáticamente un punto en el historial de la nube para que puedas volver atrás si algún día lo necesitas.
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-bold" for="inputNotaPublicacion">Nota de qué cambiaste (opcional)</label>
+                        <input type="text" class="form-control" id="inputNotaPublicacion" maxlength="200" placeholder="Ej. Se agregaron áreas para nueva sucursal...">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Seguir editando</button>
+                    <button type="button" class="btn btn-primary fw-bold" id="btnConfirmarPublicacion">
+                        <i class="fas fa-cloud-upload-alt me-1"></i>Confirmar y publicar cambios
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Historial en la nube y progreso local -->
+    <div class="modal fade" id="modalProgreso" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fas fa-clock-rotate-left me-2 text-primary"></i>Historial de versiones y progreso
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="history-modal-tabs mb-3" role="tablist">
+                        <button type="button" class="history-tab-btn active" data-history-tab="nube">
+                            <i class="fas fa-cloud me-1"></i>Versiones en la nube
+                        </button>
+                        <button type="button" class="history-tab-btn" data-history-tab="local">
+                            <i class="fas fa-bookmark me-1"></i>Progreso local (este dispositivo)
+                        </button>
+                    </div>
+
+                    <!-- Panel Nube -->
+                    <div id="historyPanelNube">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small text-muted">Cada publicación crea un respaldo accesible desde cualquier dispositivo.</span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnRefrescarHistorialNube">
+                                <i class="fas fa-sync-alt me-1"></i>Actualizar
+                            </button>
+                        </div>
+                        <div class="item-list" id="listaHistorialNube"></div>
+                    </div>
+
+                    <!-- Panel Local -->
+                    <div id="historyPanelLocal" style="display:none;">
+                        <div class="autosave-info-banner" id="autosaveInfoBanner">
+                            <i class="fas fa-shield-halved text-primary"></i>
+                            <div>
+                                <div class="fw-semibold small">Autoguardado activo</div>
+                                <div class="text-muted small" id="autosaveBannerSub">Cada cambio que realices se guarda automáticamente aunque aún no lo publiques.</div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mb-2 mt-3">
+                            <h6 class="fw-bold mb-0 small text-uppercase text-muted">Puntos de progreso guardados</h6>
+                            <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btnGuardarProgresoDesdeModal">
+                                <i class="fas fa-bookmark me-1"></i>Guardar progreso actual
+                            </button>
+                        </div>
+                        <div class="item-list" id="listaCheckpointsProgreso"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script principal del Editor -->
+    <script src="js/editor-supervision.js?v=3.5.3" defer></script>
+</body>
+</html>

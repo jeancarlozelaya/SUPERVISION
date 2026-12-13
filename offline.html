@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#0f172a';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1d4ed8">
+    <title>Sin conexión — Supervisión PIBRISA</title>
+    <link rel="icon" href="Imágenes/Icono.png" type="image/png">
+    <link rel="apple-touch-icon" href="Imágenes/Icono.png">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #f4f7fb 0%, #e4edf8 100%);
+            color: #1e293b;
+            padding: 24px;
+        }
+        .card {
+            width: 100%;
+            max-width: 420px;
+            background: #ffffff;
+            border-radius: 18px;
+            padding: 36px 28px;
+            text-align: center;
+            box-shadow: 0 14px 40px rgba(29, 78, 216, 0.14);
+            border: 1px solid rgba(29, 78, 216, 0.12);
+        }
+        .logo {
+            width: 72px;
+            height: 72px;
+            object-fit: contain;
+            margin: 0 auto 14px;
+            display: block;
+            border-radius: 16px;
+        }
+        h1 { font-size: 1.35rem; margin-bottom: 10px; }
+        p { font-size: 0.95rem; line-height: 1.55; color: #475569; margin-bottom: 24px; }
+        .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            padding: 11px 20px; border-radius: 10px; font-size: 0.95rem;
+            font-weight: 600; text-decoration: none; cursor: pointer; border: none;
+        }
+        .btn-primary { background: #1d4ed8; color: #ffffff; }
+        .btn-secondary { background: #f1f5f9; color: #1e293b; }
+        .brand { margin-top: 22px; font-size: 0.78rem; color: #94a3b8; }
+        html.modo-oscuro body { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #e2e8f0; }
+        html.modo-oscuro .card { background: #1e293b; border-color: #334155; }
+        html.modo-oscuro p { color: #cbd5e1; }
+        html.modo-oscuro .btn-secondary { background: #162032; color: #e2e8f0; border: 1px solid #334155; }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <img src="Imágenes/Icono.png" alt="Logo PIBRISA" class="logo" onerror="this.style.display='none'">
+        <h1>Sin conexión a internet</h1>
+        <p>Esta vista aún no estaba guardada en caché. Cuando recuperes señal, presiona <strong>Reintentar</strong> o vuelve al menú de Supervisión.</p>
+        <div class="actions">
+            <button type="button" class="btn btn-primary" onclick="window.location.reload()">Reintentar</button>
+            <a href="./Pag%20-%20Reporte%20de%20Supervisi%C3%B3n.html" class="btn btn-secondary">Ir al inicio</a>
+        </div>
+        <div class="brand">Supervisión · Pisos Brillantes</div>
+    </main>
+    <script>
+        window.addEventListener('online', function () { window.location.reload(); });
+    </script>
+</body>
+</html>

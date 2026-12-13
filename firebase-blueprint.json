@@ -1,0 +1,911 @@
+{
+  "entities": {
+    "SupAdmin": {
+      "title": "SupAdmin",
+      "description": "Registry of trusted administrator UIDs for the Supervision module (standalone).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "nombre", "createdAt"]
+    },
+    "SupUsuario": {
+      "title": "SupUsuario",
+      "description": "Non-PII supervision user profile linking a Firebase Auth UID to a role and supervisor display name.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "supervisor"]
+        },
+        "estado": {
+          "type": "string",
+          "enum": ["Activo", "Deshabilitado"]
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "nombre", "role", "estado", "createdAt", "updatedAt"]
+    },
+    "SupUsuarioPrivate": {
+      "title": "SupUsuarioPrivate",
+      "description": "Isolated PII subcollection storing user email address readable only by owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "SupSupervisor": {
+      "title": "SupSupervisor",
+      "description": "Directory of supervisors managed by Admin (no PII).",
+      "type": "object",
+      "properties": {
+        "nombre": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "estado": {
+          "type": "string",
+          "enum": ["Activo", "Deshabilitado"]
+        },
+        "linkedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["nombre", "estado", "createdAt", "updatedAt"]
+    },
+    "SupAcceso": {
+      "title": "SupAcceso",
+      "description": "Strict authorized-email allowlist mapping each supervisor corporate email to their official name and active status (PII isolated to admin and self).",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "supervisorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "estado": {
+          "type": "string",
+          "enum": ["Activo", "Deshabilitado"]
+        },
+        "rol": {
+          "type": "string",
+          "enum": ["admin", "supervisor"]
+        },
+        "linkedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "nombre", "supervisorId", "estado", "createdAt", "updatedAt"]
+    },
+    "SupConfig": {
+      "title": "SupConfig",
+      "description": "Internal admin-only module configuration and one-time seed markers.",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["version", "updatedAt"]
+    },
+    "SupGpsPolicy": {
+      "title": "SupGpsPolicy",
+      "description": "Admin-controlled GPS enforcement policy for Supervision reports (readable by active team, writable only by verified admins).",
+      "type": "object",
+      "properties": {
+        "gpsObligatorio": {
+          "type": "boolean"
+        },
+        "geocercaObligatoria": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["gpsObligatorio", "updatedBy", "updatedByUid", "updatedAt"]
+    },
+    "SupEditorConfig": {
+      "title": "SupEditorConfig",
+      "description": "Live supervision form and catalog configuration (projects, locations, sub-locations, pages, questions, filters, and specific lists) editable by admins and readable by authorized supervisors.",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer"
+        },
+        "payloadJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 350000
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["version", "payloadJson", "updatedBy", "updatedByUid", "updatedAt"]
+    },
+    "SupProgramacion": {
+      "title": "SupProgramacion",
+      "description": "Scheduled supervision visit assigned to a supervisor on a specific date and time.",
+      "type": "object",
+      "properties": {
+        "supervisorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "supervisor": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "proyecto": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "ubicacion": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "subUbicacion": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "fechaProgramada": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "horaProgramada": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "mes": {
+          "type": "integer"
+        },
+        "anio": {
+          "type": "integer"
+        },
+        "notas": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "estado": {
+          "type": "string",
+          "enum": ["Programada", "Realizada", "Cancelada"]
+        },
+        "fechaRealizada": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "motivoCancelacion": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "canceladoPor": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "fechaCancelacion": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "eliminado": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "supervisorUid",
+        "supervisor",
+        "proyecto",
+        "ubicacion",
+        "subUbicacion",
+        "fechaProgramada",
+        "horaProgramada",
+        "mes",
+        "anio",
+        "notas",
+        "estado",
+        "fechaRealizada",
+        "motivoCancelacion",
+        "canceladoPor",
+        "fechaCancelacion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupReporte": {
+      "title": "SupReporte",
+      "description": "Completed supervision report summary with Drive PDF reference and soft-delete fields for Recycle Bin.",
+      "type": "object",
+      "properties": {
+        "reporteId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "supervisorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "supervisor": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "proyecto": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "ubicacion": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "subUbicacion": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "fecha": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "fechaIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "hora": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "dia": {
+          "type": "integer"
+        },
+        "mes": {
+          "type": "integer"
+        },
+        "anio": {
+          "type": "integer"
+        },
+        "puntaje": {
+          "type": "number"
+        },
+        "hallazgos": {
+          "type": "integer"
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "seleccionMultiple": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "programacionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "eliminado": {
+          "type": "boolean"
+        },
+        "fechaEliminacion": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "horaEliminacion": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "eliminadoPor": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "horaInicio": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "duracionMinutos": {
+          "type": "number"
+        },
+        "gpsLat": {
+          "type": "number"
+        },
+        "gpsLng": {
+          "type": "number"
+        },
+        "gpsPrecisionM": {
+          "type": "number"
+        },
+        "gpsInicioLat": {
+          "type": "number"
+        },
+        "gpsInicioLng": {
+          "type": "number"
+        },
+        "gpsInicioPrecisionM": {
+          "type": "number"
+        },
+        "gpsCapturadoEn": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "gpsObligatorioActivo": {
+          "type": "boolean"
+        },
+        "geocercaInicioOk": {
+          "type": "boolean"
+        },
+        "geocercaInicioDistM": {
+          "type": "number"
+        },
+        "geocercaFinOk": {
+          "type": "boolean"
+        },
+        "geocercaFinDistM": {
+          "type": "number"
+        },
+        "geocercaRadioM": {
+          "type": "number"
+        },
+        "geocercaNivel": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "geocercaNombre": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "geocercaLat": {
+          "type": "number"
+        },
+        "geocercaLng": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reporteId",
+        "supervisorUid",
+        "supervisor",
+        "proyecto",
+        "ubicacion",
+        "subUbicacion",
+        "fecha",
+        "fechaIso",
+        "hora",
+        "dia",
+        "mes",
+        "anio",
+        "hallazgos",
+        "url",
+        "seleccionMultiple",
+        "programacionId",
+        "eliminado",
+        "fechaEliminacion",
+        "horaEliminacion",
+        "eliminadoPor",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupHallazgo": {
+      "title": "SupHallazgo",
+      "description": "Non-compliance finding (ticket) generated from a supervision report with Before/After Drive evidence URLs.",
+      "type": "object",
+      "properties": {
+        "idHallazgo": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporteId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "supervisorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "supervisor": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "proyecto": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "ubicacion": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "subUbicacion": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "area": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "hallazgo": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 500
+        },
+        "observacion": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "prioridad": {
+          "type": "string",
+          "enum": ["Crítica", "Media", "Baja"]
+        },
+        "estado": {
+          "type": "string",
+          "enum": ["Abierto", "En Proceso", "Cerrado"]
+        },
+        "responsable": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "fechaCreacion": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "fechaCreacionIso": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "hora": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "fechaLimite": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "fechaCierre": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "horasResolucion": {
+          "type": "number"
+        },
+        "accionCorrectiva": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "cerradoPor": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "fotoAntesUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "fotoDespuesUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "eliminado": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "idHallazgo",
+        "reporteId",
+        "supervisorUid",
+        "supervisor",
+        "proyecto",
+        "ubicacion",
+        "subUbicacion",
+        "area",
+        "hallazgo",
+        "observacion",
+        "prioridad",
+        "estado",
+        "responsable",
+        "fechaCreacion",
+        "fechaCreacionIso",
+        "hora",
+        "fechaLimite",
+        "fechaCierre",
+        "accionCorrectiva",
+        "cerradoPor",
+        "fotoAntesUrl",
+        "fotoDespuesUrl",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupEditorVersion": {
+      "title": "SupEditorVersion",
+      "description": "Immutable cloud snapshot of each published Supervision Editor configuration version (admin-only).",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "resumen": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "payloadJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 350000
+        },
+        "statsProyectos": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000
+        },
+        "statsPaginas": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "statsPreguntas": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20000
+        },
+        "statsFiltros": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "version",
+        "resumen",
+        "payloadJson",
+        "statsProyectos",
+        "statsPaginas",
+        "statsPreguntas",
+        "statsFiltros",
+        "updatedBy",
+        "updatedByUid",
+        "createdAt"
+      ]
+    },
+    "SupCambio": {
+      "title": "SupCambio",
+      "description": "Lightweight per-supervisor incremental change notification enabling zero-index delta sync and cross-device deletion propagation.",
+      "type": "object",
+      "properties": {
+        "col": {
+          "type": "string",
+          "enum": ["sup_programaciones", "sup_reportes", "sup_hallazgos"]
+        },
+        "docId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eliminado": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["col", "docId", "eliminado", "updatedAt"]
+    },
+    "SupMetricaUso": {
+      "title": "SupMetricaUso",
+      "description": "Daily team-wide Firestore operation counters keyed by Pacific date (YYYY-MM-DD) for admin quota monitoring.",
+      "type": "object",
+      "properties": {
+        "fecha": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "lecturas": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000000
+        },
+        "escrituras": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000000
+        },
+        "eliminaciones": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000000
+        },
+        "ahorroCache": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50000000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["fecha", "lecturas", "escrituras", "eliminaciones", "ahorroCache", "updatedAt"]
+    },
+    "SupClienteAcceso": {
+      "title": "SupClienteAcceso",
+      "description": "Admin-managed client portal allowlist scoped by project, optional location, and optional sub-location, allowing any valid email domain.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "empresa": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "proyecto": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "ubicacion": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "subUbicacion": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "estado": {
+          "type": "string",
+          "enum": ["Activo", "Deshabilitado"]
+        },
+        "linkedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "nombre", "empresa", "proyecto", "ubicacion", "subUbicacion", "estado", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/sup_admins/{uid}": {
+      "schema": { "$ref": "#/entities/SupAdmin" },
+      "description": "Trusted administrator registry keyed by Firebase Auth UID."
+    },
+    "/sup_usuarios/{uid}": {
+      "schema": { "$ref": "#/entities/SupUsuario" },
+      "description": "Non-PII supervision user profile keyed by Firebase Auth UID."
+    },
+    "/sup_usuarios/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/SupUsuarioPrivate" },
+      "description": "Isolated PII subcollection storing user email, restricted to owner and admin."
+    },
+    "/sup_supervisores/{supervisorId}": {
+      "schema": { "$ref": "#/entities/SupSupervisor" },
+      "description": "Admin-managed supervisor roster (no PII)."
+    },
+    "/sup_accesos/{email}": {
+      "schema": { "$ref": "#/entities/SupAcceso" },
+      "description": "Strict authorized-email allowlist restricting login and Firestore access to approved supervisors only."
+    },
+    "/sup_config/{configId}": {
+      "schema": { "$ref": "#/entities/SupConfig" },
+      "description": "Admin-only supervision module metadata, seed markers, and gps_policy document (readable by authorized supervisors for GPS enforcement)."
+    },
+    "/sup_editor/{docId}": {
+      "schema": { "$ref": "#/entities/SupEditorConfig" },
+      "description": "Admin-editable supervision form configuration (projects, locations, sub-locations, pages, questions, filters, lists) readable by authenticated admins and authorized supervisors."
+    },
+    "/sup_editor_historial/{versionId}": {
+      "schema": { "$ref": "#/entities/SupEditorVersion" },
+      "description": "Immutable admin-only cloud version history snapshots created on each Editor publish."
+    },
+    "/sup_programaciones/{progId}": {
+      "schema": { "$ref": "#/entities/SupProgramacion" },
+      "description": "Scheduled supervision visits with owner/admin isolation and terminal state locks."
+    },
+    "/sup_reportes/{reporteId}": {
+      "schema": { "$ref": "#/entities/SupReporte" },
+      "description": "Supervision report metadata with Drive PDF link and soft-delete Recycle Bin fields."
+    },
+    "/sup_hallazgos/{hallazgoId}": {
+      "schema": { "$ref": "#/entities/SupHallazgo" },
+      "description": "Non-compliance tickets generated from supervision reports with mandatory After photo on close."
+    },
+    "/sup_bandeja/{supNombre}/cambios/{cambioId}": {
+      "schema": { "$ref": "#/entities/SupCambio" },
+      "description": "Per-supervisor incremental change inbox for zero-index delta sync and deletion propagation."
+    },
+    "/sup_metricas_uso/{fecha}": {
+      "schema": { "$ref": "#/entities/SupMetricaUso" },
+      "description": "Daily aggregated Firestore usage counters (admin read, active-user monotonic increment) keyed by Pacific date."
+    },
+    "/sup_clientes_accesos/{email}": {
+      "schema": { "$ref": "#/entities/SupClienteAcceso" },
+      "description": "Admin-managed external client portal access allowlist scoped by project, optional location, and optional sub-location."
+    }
+  }
+}

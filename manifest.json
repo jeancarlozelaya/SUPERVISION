@@ -1,0 +1,59 @@
+{
+  "name": "Supervisión · Pisos Brillantes",
+  "short_name": "Supervisión",
+  "description": "Plataforma de Supervisión de Calidad, Hallazgos, Programación y Portal de Clientes de Pisos Brillantes.",
+  "id": "./",
+  "start_url": "./Pag%20-%20Reporte%20de%20Supervisi%C3%B3n.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#f4f7fb",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "Imágenes/pwa/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "Imágenes/pwa/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "Imágenes/pwa/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Nuevo Reporte",
+      "short_name": "Reporte",
+      "url": "./Reporte%20de%20Supervisi%C3%B3n.html",
+      "icons": [{ "src": "Imágenes/pwa/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Programación",
+      "short_name": "Agenda",
+      "url": "./Programaci%C3%B3n%20de%20Supervisiones.html",
+      "icons": [{ "src": "Imágenes/pwa/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Seguimiento de Hallazgos",
+      "short_name": "Hallazgos",
+      "url": "./Seguimiento%20de%20Hallazgos.html",
+      "icons": [{ "src": "Imágenes/pwa/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Portal de Clientes",
+      "short_name": "Clientes",
+      "url": "./Portal%20de%20Clientes.html",
+      "icons": [{ "src": "Imágenes/pwa/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

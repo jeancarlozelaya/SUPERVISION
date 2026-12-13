@@ -1,0 +1,475 @@
+<!DOCTYPE html><!-- Supervisión Standalone -->
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#0f172a';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://script.google.com" crossorigin>
+    <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="Imágenes/Icono.png">
+    <link rel="icon" href="Imágenes/Icono.png" type="image/png">
+    <link rel="manifest" href="manifest.json">
+    <script src="js/pibrisa-core.js"></script>
+    <title>Reporte de Supervisión</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+
+    <link rel="stylesheet" href="css/reporte-supervision.css?v=3.5.4">
+    <link rel="stylesheet" href="css/supervision-theme.css?v=3.5.4">
+
+    <script src="js/endpoints.js"></script>
+</head>
+<body>
+
+    <header class="sup-topbar sup-topbar--compact">
+        <div class="sup-topbar-inner">
+            <div class="sup-brand">
+                <div class="sup-brand-mark">
+                    <img src="Imágenes/Icono.png" alt="Pisos Brillantes">
+                </div>
+                <div class="sup-brand-text">
+                    <div class="sup-brand-title">Reporte de Supervisión</div>
+                    <div class="sup-brand-sub">Pisos Brillantes</div>
+                </div>
+            </div>
+            <div class="sup-topbar-actions">
+                <div class="modo-indicador" id="indicador-modo-sin-fotos" title="Modo Sin Fotos activado">
+                    <i class="fa-solid fa-eye-slash"></i>
+                </div>
+                <button id="btn-sync-manager" class="header-btn" title="Sincronizar">
+                    <i class="fas fa-cloud-upload-alt"></i>
+                    <span id="badge-pendientes" class="badge rounded-pill bg-danger badge-pendientes-header" style="display: none;">
+                        0
+                    </span>
+                </button>
+                <button id="btn-config-manager" class="header-btn" title="Configuraciones">
+                    <i class="fas fa-cog"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+<!-- ========== MODAL CONFIGURACIONES ========== -->
+<div class="modal fade" id="modalConfig" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-cog me-2"></i>Configuraciones
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            
+<div class="modal-body bg-light p-4">
+
+    <div class="config-section-title">Modo de Supervisión</div>
+    
+    <div class="setting-item">
+        <div class="setting-info">
+            <div class="setting-title">
+                <i class="fas fa-camera-slash"></i>
+                <span>Modo Sin Fotos</span>
+            </div>
+            <p class="setting-description">
+                Cuando está activo, se ocultan las secciones de evidencia fotográfica en todas las páginas y no será obligatorio tomar fotos para avanzar.
+            </p>
+        </div>
+        <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="toggle-modo-sin-fotos">
+        </div>
+    </div>
+
+    <div class="setting-item">
+        <div class="setting-info">
+            <div class="setting-title">
+                <i class="fas fa-clock"></i>
+                <span>Estampar Fecha y Hora en Fotos</span>
+            </div>
+            <p class="setting-description">
+                Cuando está activo, cada fotografía tomada o subida incluirá automáticamente la fecha y hora actual estampada en la parte inferior.
+            </p>
+        </div>
+        <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="toggle-estampar-fecha-foto">
+        </div>
+    </div>
+</div>
+
+
+        </div>
+    </div>
+</div>
+
+
+<div class="modal fade" id="modalSync" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-sync me-2"></i>Gestor de Envíos
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            
+            <div class="modal-body bg-light p-0">
+                <ul class="nav nav-tabs nav-justified" id="syncTabs" role="tablist" style="background: #fff; border-bottom: 1px solid #dee2e6;">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-bold py-3" id="tab-pendientes" data-bs-toggle="tab" data-bs-target="#content-pendientes" type="button" role="tab">
+                            <i class="fas fa-hourglass-half me-2 text-warning"></i>Pendientes
+                            <span class="badge bg-danger ms-1" id="badge-tab-pendientes" style="display:none">0</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold py-3 text-secondary" id="tab-sincronizados" data-bs-toggle="tab" data-bs-target="#content-sincronizados" type="button" role="tab">
+                            <i class="fas fa-check-circle me-2 text-success"></i>Sincronizados
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content p-3" id="syncTabsContent">
+                    
+                    <div class="tab-pane fade show active" id="content-pendientes" role="tabpanel">
+                        <div class="alert alert-info border-0 shadow-sm py-2 mb-2">
+                            <small><i class="fas fa-info-circle me-1"></i> Selecciona los registros para subir o eliminar.</small>
+                        </div>
+
+                        <div class="toolbar-lista">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="check-all-pendientes">
+                                <label class="form-check-label small fw-bold" for="check-all-pendientes">Seleccionar Todos</label>
+                            </div>
+                            <button class="btn btn-outline-danger btn-sm" id="btn-delete-pendientes-sel" disabled>
+                                <i class="fas fa-trash-alt me-1"></i> Eliminar Selección
+                            </button>
+                        </div>
+
+                        <div class="list-group list-group-flush lista-scrollable mb-2" id="lista-pendientes"></div>
+
+                        <div class="d-grid gap-2 mt-3">
+                            <button type="button" class="btn btn-primary rounded-pill" id="btn-sincronizar-seleccionados" disabled>
+                                <i class="fas fa-cloud-upload-alt me-2"></i>Sincronizar Seleccionados
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade" id="content-sincronizados" role="tabpanel">
+                        <div class="alert alert-light border shadow-sm text-muted py-2 mb-2">
+                            <small><i class="fas fa-check-double me-1"></i> Historial de envíos exitosos.</small>
+                        </div>
+
+                        <div class="toolbar-lista">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="check-all-sincronizados">
+                                <label class="form-check-label small fw-bold" for="check-all-sincronizados">Seleccionar Todos</label>
+                            </div>
+                            <button class="btn btn-outline-danger btn-sm" id="btn-delete-sincronizados-sel" disabled>
+                                <i class="fas fa-trash-alt me-1"></i> Eliminar Selección
+                            </button>
+                        </div>
+
+                        <div class="list-group list-group-flush lista-scrollable mb-2" id="lista-sincronizados"></div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+    <img id="logo-loader" src="Imágenes/Icono.png" style="display: none;" alt="Logo">
+
+    <div class="container">
+        <div class="card">
+            <div class="card-body p-4 p-md-5">
+
+                <div class="progress mb-3" role="progressbar" aria-label="Progreso de supervisión" aria-valuenow="12.5" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar" id="progress-bar" style="width: 12.5%">Paso 1</div>
+                </div>
+
+                <div id="live-score-strip" class="live-score-strip mb-4" style="display: none;" aria-live="polite">
+                    <div class="live-score-main">
+                        <span class="live-score-label">Calificación</span>
+                        <strong id="live-score-value" class="live-score-value">—</strong>
+                    </div>
+                    <div class="live-score-metrics">
+                        <span class="live-metric-ok"><i class="fas fa-check me-1"></i><span id="live-score-cumple">0</span> Cumple</span>
+                        <span class="live-metric-sep" aria-hidden="true">·</span>
+                        <span class="live-metric-nc"><i class="fas fa-exclamation-triangle me-1"></i><span id="live-score-nc">0</span> Hallazgos</span>
+                    </div>
+                </div>
+
+                <div id="banner-editando-pendiente" class="alert alert-warning d-none align-items-center justify-content-between gap-2 py-2 px-3 mb-3" style="border-radius: 10px;">
+                    <div class="small fw-semibold">
+                        <i class="fas fa-pen-to-square me-2"></i>
+                        <span id="banner-editando-pendiente-texto">Modificando reporte pendiente. Al presionar Enviar Supervisión se reemplazará el anterior.</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-dark py-0 px-2 flex-shrink-0" id="btn-cancelar-edicion-pendiente">Cancelar</button>
+                </div>
+
+                <form id="form-supervision">
+                    
+                    <div id="pagina-1" class="pagina active">
+                        <div class="tab-title">
+                            <h2>Ubicación</h2>
+                        </div>
+                        
+<div class="row">
+    <div class="col-md-4 mb-3">
+        <label for="fecha-supervision" class="form-label">Fecha</label>
+        <input type="date" class="form-control auto-save campo-bloqueado-sesion" id="fecha-supervision" title="Fecha actual (no editable)" readonly disabled required>
+    </div>
+    <div class="col-md-4 mb-3">
+        <label for="select-supervisor" class="form-label">Supervisor</label>
+        <select class="form-select auto-save" id="select-supervisor" required>
+                            <option value="">Seleccionar Supervisor...</option>
+                            <option value="Ana Moreno">Ana Moreno</option>
+                            <option value="Ana Ponce">Ana Ponce</option>
+                            <option value="Angela Flores">Angela Flores</option>
+                            <option value="Eva García">Eva García</option>
+                            <option value="Henry Ávila">Henry Ávila</option>
+                            <option value="Jeancarlo Zelaya">Jeancarlo Zelaya</option>
+                            <option value="Mario Hernandez">Mario Hernandez</option>
+                            <option value="Marvin Motiño">Marvin Motiño</option>
+                            <option value="Noe Izaguirre">Noe Izaguirre</option>
+                        </select>
+    </div>
+    <div class="col-md-4 mb-3">
+        <label for="select-proyecto" class="form-label">Proyecto</label>
+        <select class="form-select auto-save" id="select-proyecto" required>
+            <option value="">Seleccionar...</option>
+        </select>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-4 mb-3" id="col-ubicacion">
+        <label for="select-ubicacion" class="form-label">Ubicación</label>
+        <select class="form-select auto-save" id="select-ubicacion" required disabled>
+            <option value="">Seleccione un proyecto primero...</option>
+        </select>
+    </div>
+    
+    <div class="col-md-4 mb-3" id="col-sub-ubicacion" style="display: none;">
+        <label for="select-sub-ubicacion" class="form-label">Sub Ubicación</label>
+        <select class="form-select auto-save" id="select-sub-ubicacion" required disabled>
+            <option value="">Seleccione una ubicación primero...</option>
+        </select>
+    </div>
+</div>
+                        
+                        <div class="d-flex justify-content-end mt-4">
+                            <button type="button" class="btn btn-primary btn-navegacion" data-pagina-actual="1" data-direccion="siguiente" id="btn-pag1-siguiente" disabled>
+                                Siguiente <i class="fas fa-arrow-right ms-2"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="contenedor-paginas-dinamicas"></div>
+
+                </form>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== MODAL CÁMARA ========== -->
+    <div class="modal camera-modal" id="cameraModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="fas fa-camera me-2"></i>Cámara
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="camera-container">
+                        <div class="camera-view">
+                            <video id="camera-video" autoplay playsinline muted></video>
+                            <canvas id="camera-canvas" style="display:none;"></canvas>
+                            <img id="foto-capturada-preview" src="" alt="Foto capturada" loading="lazy" decoding="async">
+                            <div id="camera-loading-overlay">
+                                <div class="spinner-border text-light" role="status"></div>
+                                <span>Iniciando cámara...</span>
+                            </div>
+                            <div id="camera-message" class="camera-message" style="display:none;">
+                                No se pudo acceder a la cámara
+                            </div>
+                        </div>
+                        <div class="flash-control">
+                            <button class="flash-btn" id="flash-toggle" type="button">
+                                <i class="fas fa-bolt"></i>
+                                <span>Flash</span>
+                            </button>
+                        </div>
+                        <div class="zoom-controls">
+                            <button class="zoom-btn" id="zoom-in" type="button" aria-label="Acercar">
+                                <i class="fas fa-search-plus"></i>
+                            </button>
+                            <div class="zoom-level-display" id="zoom-level-display">1.0x</div>
+                            <button class="zoom-btn" id="zoom-out" type="button" aria-label="Alejar">
+                                <i class="fas fa-search-minus"></i>
+                            </button>
+                        </div>
+                        <div class="camera-controls" id="camera-controls-captura">
+                            <button class="camera-btn capture" id="capture-btn" type="button" title="Tomar foto">
+                                <i class="fas fa-camera"></i>
+                            </button>
+                        </div>
+                        <div id="fotoPreviewControls">
+                            <button type="button" class="btn-preview-foto reintentar" id="btn-reintentar-foto">
+                                <i class="fas fa-redo"></i> Reintentar
+                            </button>
+                            <button type="button" class="btn-preview-foto anotar" id="btn-anotar-foto">
+                                <i class="fas fa-pen-nib"></i> Marcar
+                            </button>
+                            <button type="button" class="btn-preview-foto aceptar" id="btn-aceptar-foto">
+                                <i class="fas fa-check"></i> Usar foto
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade photo-preview-modal" id="photoPreviewModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="fas fa-images me-2"></i>Vista Previa de Fotos
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="photo-preview-container">
+                        <div class="photo-counter" id="photo-counter">1 de 1</div>
+                        
+                        <div class="photo-view">
+                            <div class="photo-loading" id="photo-loading">
+                                <div class="spinner-border text-light" role="status">
+                                    <span class="visually-hidden">Cargando...</span>
+                                </div>
+                                <span>Cargando foto...</span>
+                            </div>
+                            <img id="preview-photo" src="" alt="Vista previa" style="display: none;" loading="lazy" decoding="async">
+                        </div>
+                        
+                        <div class="photo-navigation">
+                            <button class="nav-btn" id="prev-photo"><i class="fas fa-chevron-left"></i></button>
+                            <button class="nav-btn" id="next-photo"><i class="fas fa-chevron-right"></i></button>
+                        </div>
+                        
+                        <div class="photo-thumbnails-container">
+                            <div class="photo-thumbnails" id="photo-thumbnails"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <div class="photo-actions">
+                        <button class="photo-action-btn" id="download-photo">
+                            <i class="fas fa-download me-2"></i>Descargar
+                        </button>
+                        <button class="photo-action-btn delete" id="delete-photo">
+                            <i class="fas fa-trash me-2"></i>Eliminar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<div id="overlay">
+    <div class="spinner"></div>
+    <div id="loadingMessage">
+        <h4>Por favor espera un momento...</h4>
+        <p></p>
+    </div>
+</div>
+
+
+<div class="modal fade" id="modalPdfPreview" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-fullscreen">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="fas fa-file-pdf me-2"></i>Vista Previa</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            
+            <div class="modal-body bg-secondary d-flex justify-content-center" style="overflow-y: auto;">
+                <div id="pdf-render-container" class="d-flex flex-column align-items-center w-100 p-2"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="anotador-overlay" id="modalAnotarFoto" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="anotador-modal-content">
+        <div class="anotador-header">
+            <div class="anotador-title">
+                <i class="fas fa-pen-nib me-2"></i>Marcar Hallazgo en Foto
+            </div>
+            <div class="anotador-header-actions">
+                <button type="button" class="btn btn-sm btn-outline-light" id="btn-anotar-cancelar">Cancelar</button>
+                <button type="button" class="btn btn-sm btn-success fw-semibold" id="btn-anotar-guardar">
+                    <i class="fas fa-check me-1"></i>Guardar marca
+                </button>
+            </div>
+        </div>
+        <div class="anotador-stage" id="anotar-stage">
+            <canvas id="anotar-canvas"></canvas>
+        </div>
+        <div class="anotador-toolbar">
+            <div class="anotador-group" role="group" aria-label="Herramienta de marcado">
+                <button type="button" class="anotador-tool-btn active" data-tool="circle" title="Círculo">
+                    <i class="far fa-circle"></i><span>Círculo</span>
+                </button>
+                <button type="button" class="anotador-tool-btn" data-tool="arrow" title="Flecha">
+                    <i class="fas fa-long-arrow-alt-right"></i><span>Flecha</span>
+                </button>
+                <button type="button" class="anotador-tool-btn" data-tool="freehand" title="Trazo libre">
+                    <i class="fas fa-pen"></i><span>Trazo</span>
+                </button>
+            </div>
+            <div class="anotador-group" role="group" aria-label="Color de trazo">
+                <button type="button" class="anotador-color-btn active" data-color="#ef4444" style="background:#ef4444;" aria-label="Rojo"></button>
+                <button type="button" class="anotador-color-btn" data-color="#facc15" style="background:#facc15;" aria-label="Amarillo"></button>
+                <button type="button" class="anotador-color-btn" data-color="#38bdf8" style="background:#38bdf8;" aria-label="Azul"></button>
+            </div>
+            <div class="anotador-group">
+                <button type="button" class="anotador-action-btn" id="btn-anotar-undo" title="Deshacer">
+                    <i class="fas fa-undo"></i>
+                </button>
+                <button type="button" class="anotador-action-btn" id="btn-anotar-clear" title="Limpiar marcas">
+                    <i class="fas fa-eraser"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+
+<script src="js/supervision-catalogos.js?v=3.5.4" defer></script>
+<script src="js/supervision-firebase.js?v=3.5.4" defer></script>
+<script src="js/supervision-auth.js?v=3.5.4" defer></script>
+<script src="js/reporte-supervision.js?v=3.5.4" defer></script>
+
+</body>
+</html>
