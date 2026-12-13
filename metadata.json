@@ -1,0 +1,6 @@
+{
+  "name": "Supervisión",
+  "description": "Aplicación de Supervisión de Calidad, Hallazgos, Programación y Portal de Clientes de Pisos Brillantes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

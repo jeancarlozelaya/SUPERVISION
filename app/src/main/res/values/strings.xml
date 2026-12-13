@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Supervisión</string>
+    <string name="brand_subtitle">Pisos Brillantes</string>
+    <string name="loading_module">Cargando módulo de Supervisión…</string>
+    <string name="load_error_title">No se pudo cargar la pantalla</string>
+    <string name="load_error_subtitle">Verifica tu conexión a internet e intenta nuevamente.</string>
+    <string name="action_retry">Reintentar</string>
+    <string name="action_home">Ir al inicio</string>
+    <string name="chooser_select_photo">Seleccionar o tomar fotografía</string>
+    <string name="chooser_select_file">Seleccionar archivo</string>
+    <string name="download_saved_toast">Archivo guardado: %1$s</string>
+    <string name="download_error_toast">No se pudo guardar el archivo.</string>
+    <string name="share_file_title">Abrir o compartir archivo</string>
+    <string name="cd_brand_logo">Logotipo de Pisos Brillantes</string>
+    <string name="cd_error_icon">Icono de error de carga</string>
+</resources>
