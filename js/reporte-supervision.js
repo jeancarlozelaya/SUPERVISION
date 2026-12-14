@@ -4118,6 +4118,97 @@ function actualizarBotonesSeleccion() {
     $('#btn-delete-sincronizados-sel').prop('disabled', sincSeleccionados === 0);
 }
 
+async function enviarReporteADrive(scriptUrl, requestData, timeoutMs = 120000) {
+    const bodyStr = JSON.stringify(requestData);
+    const ejecutarFetch = async (opts) => {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+        try {
+            return await fetch(scriptUrl, Object.assign({}, opts, controller ? { signal: controller.signal } : {}));
+        } catch (err) {
+            if (err && err.name === 'AbortError') {
+                const tErr = new Error('Tiempo de espera agotado al subir el archivo a Drive.');
+                tErr.name = 'TimeoutError';
+                tErr.code = 'ETIMEDOUT';
+                throw tErr;
+            }
+            throw err;
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
+    };
+
+    try {
+        const resp = await ejecutarFetch({
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            redirect: 'follow',
+            body: bodyStr
+        });
+        if (!resp.ok) {
+            const httpErr = new Error(`El servidor respondió con estado HTTP ${resp.status}.`);
+            httpErr._esErrorServidor = true;
+            throw httpErr;
+        }
+        const texto = await resp.text().catch(() => '');
+        let jsonResp = null;
+        if (texto) {
+            try { jsonResp = JSON.parse(texto); } catch (e) { jsonResp = null; }
+        }
+        if (jsonResp && jsonResp.success === false) {
+            const srvErr = new Error(jsonResp.error || 'Error en el servidor al guardar el PDF.');
+            srvErr._esErrorServidor = true;
+            throw srvErr;
+        }
+        return { jsonResp, modoFallback: false };
+    } catch (corsErr) {
+        if (corsErr && (corsErr._esErrorServidor || corsErr.name === 'TimeoutError' || corsErr.code === 'ETIMEDOUT')) {
+            throw corsErr;
+        }
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            throw new Error('Sin conexión a internet.');
+        }
+        // Fallback no-cors solo para errores reales de CORS/red opaca cuando hay conexión
+        await ejecutarFetch({
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            redirect: 'follow',
+            body: bodyStr
+        });
+        return { jsonResp: null, modoFallback: true };
+    }
+}
+
+function formatearErrorSincronizacion(error, etapa) {
+    const rawMsg = String((error && error.message) || error || '').trim();
+    const low = rawMsg.toLowerCase();
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return 'Sin conexión a internet. Verifica tu red e intenta nuevamente.';
+    }
+    if (low.includes('iniciar sesión') || low.includes('auth/') || low.includes('unauthenticated')) {
+        return 'Sesión vencida o no iniciada. Vuelve a iniciar sesión e intenta de nuevo.';
+    }
+    if (low.includes('permission-denied') || low.includes('missing or insufficient permissions')) {
+        return 'Permiso denegado en la base de datos. Verifica tu sesión activa o permisos de cuenta.';
+    }
+    if (error && (error.name === 'TimeoutError' || error.code === 'ETIMEDOUT') || low.includes('tiempo de espera')) {
+        return 'Tiempo de espera agotado al subir el reporte (conexión lenta o archivo muy pesado).';
+    }
+    if (low.includes('failed to fetch') || low.includes('networkerror') || low.includes('load failed')) {
+        return etapa === 'drive'
+            ? 'No se pudo conectar con Google Drive. Revisa tu conexión a internet.'
+            : 'No se pudo conectar con el servidor. Revisa tu conexión a internet.';
+    }
+    if (rawMsg.startsWith('{') && rawMsg.includes('"error"')) {
+        try {
+            const parsed = JSON.parse(rawMsg);
+            if (parsed && parsed.error) return String(parsed.error).slice(0, 160);
+        } catch (e) {}
+    }
+    return rawMsg ? rawMsg.slice(0, 160) : 'Error desconocido al sincronizar.';
+}
+
 async function procesarColaDeEnvio(listaDeReportes) {
     if (listaDeReportes.length === 0) return;
     const $btnPendientes = $('#btn-sincronizar-seleccionados');
@@ -4133,6 +4224,7 @@ async function procesarColaDeEnvio(listaDeReportes) {
     $('#lista-pendientes .checkbox-container, #lista-sincronizados .checkbox-container').addClass('d-none');
     $btnPendientes.show().html('<i class="fas fa-spinner fa-spin me-2"></i> Procesando...');
     let errores = 0, exitos = 0;
+    const detallesErrores = [];
     const SCRIPT_URL = window.PIBRISA_ENDPOINTS.SUPERVISION_ENVIAR;
     try {
         for (const reporte of listaDeReportes) {
@@ -4140,9 +4232,15 @@ async function procesarColaDeEnvio(listaDeReportes) {
             const $status = $row.find('.status-wrapper');
             $row.find('.action-buttons').addClass('d-none');
             $row.find('.checkbox-container').addClass('d-none');
+            $row.find('.sync-error-detail').remove();
             $status.html('<span class="badge bg-info text-dark"><i class="fas fa-spinner fa-spin"></i> Subiendo...</span>').fadeIn();
             if ($row.length) $row[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            let etapaActual = 'nube';
             try {
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                    throw new Error('Sin conexión a internet.');
+                }
+
                 // Normalizar fechaIso (YYYY-MM-DD) para guardar en la nube
                 const rawF = String(reporte.fecha || '').trim();
                 let fechaIsoFb = '';
@@ -4157,6 +4255,7 @@ async function procesarColaDeEnvio(listaDeReportes) {
                 }
 
                 // 1) Guardar primero en la base de datos en tiempo real (obligatorio para que aparezca en Revisión)
+                etapaActual = 'nube';
                 let fbRes = null;
                 if (window.SUPERVISION_FB && typeof window.SUPERVISION_FB.guardarReporteYHallazgos === 'function') {
                     const payloadGuardar = {
@@ -4197,16 +4296,17 @@ async function procesarColaDeEnvio(listaDeReportes) {
                     try {
                         fbRes = await window.SUPERVISION_FB.guardarReporteYHallazgos(payloadGuardar);
                     } catch (fbErr) {
-                        // Reintentar una vez tras refrescar la sesión activa antes de reportar error
+                        // Reintentar una vez tras refrescar la sesión y token activo antes de reportar error
                         console.warn('Reintentando registro en nube tras refrescar sesión:', fbErr);
                         if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.ensureFirebaseSession === 'function') {
                             await window.SUPERVISION_AUTH.ensureFirebaseSession().catch(() => null);
                         }
-                        fbRes = await window.SUPERVISION_FB.guardarReporteYHallazgos(payloadGuardar);
+                        fbRes = await window.SUPERVISION_FB.guardarReporteYHallazgos({ ...payloadGuardar, forzarToken: true });
                     }
                 }
 
                 // 2) Subir PDF y fotos Antes a Google Drive (almacenamiento de archivos)
+                etapaActual = 'drive';
                 const requestData = {
                     action: 'enviarReporte',
                     reporteId: (fbRes && fbRes.reporteId) || reporte.reporteId || '',
@@ -4225,41 +4325,29 @@ async function procesarColaDeEnvio(listaDeReportes) {
                 };
                 let hallazgosCreadosMsg = '';
                 let pdfUrlFinal = '';
-                try {
-                    const resp = await fetch(SCRIPT_URL, {
-                        method: 'POST',
-                        body: JSON.stringify(requestData)
-                    });
-                    const jsonResp = await resp.json().catch(() => null);
-                    if (jsonResp && jsonResp.success === false) {
-                        throw new Error(jsonResp.error || 'Error en servidor');
-                    }
-                    const pdfUrl = (jsonResp && (jsonResp.pdfUrl || jsonResp.fileUrl)) || '';
+                const driveRes = await enviarReporteADrive(SCRIPT_URL, requestData, 120000);
+                const jsonResp = driveRes.jsonResp;
+                if (!driveRes.modoFallback && jsonResp) {
+                    const pdfUrl = (jsonResp.pdfUrl || jsonResp.fileUrl) || '';
                     pdfUrlFinal = pdfUrl;
                     if (fbRes && window.SUPERVISION_FB) {
                         if (pdfUrl && typeof window.SUPERVISION_FB.actualizarUrlReporte === 'function') {
                             await window.SUPERVISION_FB.actualizarUrlReporte(fbRes.reporteId, pdfUrl);
                         }
-                        if (Array.isArray(jsonResp && jsonResp.hallazgosDetalle) && jsonResp.hallazgosDetalle.length &&
+                        if (Array.isArray(jsonResp.hallazgosDetalle) && jsonResp.hallazgosDetalle.length &&
                             typeof window.SUPERVISION_FB.actualizarFotosHallazgosDesdeDrive === 'function') {
                             await window.SUPERVISION_FB.actualizarFotosHallazgosDesdeDrive(jsonResp.hallazgosDetalle, fbRes.hallazgoIds || []);
                         }
                     }
-                    const cantH = (fbRes && fbRes.hallazgoIds && fbRes.hallazgoIds.length) || (jsonResp && jsonResp.hallazgosCreados) || 0;
+                    const cantH = (fbRes && fbRes.hallazgoIds && fbRes.hallazgoIds.length) || jsonResp.hallazgosCreados || 0;
                     if (cantH > 0) {
                         hallazgosCreadosMsg = ` (+${cantH} hallazgo${cantH > 1 ? 's' : ''})`;
                     }
-                } catch (corsErr) {
-                    // Fallback no-cors para navegadores o políticas estrictas
-                    await fetch(SCRIPT_URL, {
-                        method: 'POST',
-                        mode: 'no-cors',
-                        body: JSON.stringify(requestData)
-                    });
-                    if (fbRes && fbRes.hallazgoIds && fbRes.hallazgoIds.length > 0) {
-                        hallazgosCreadosMsg = ` (+${fbRes.hallazgoIds.length} hallazgo${fbRes.hallazgoIds.length > 1 ? 's' : ''})`;
-                    }
+                } else if (fbRes && fbRes.hallazgoIds && fbRes.hallazgoIds.length > 0) {
+                    hallazgosCreadosMsg = ` (+${fbRes.hallazgoIds.length} hallazgo${fbRes.hallazgoIds.length > 1 ? 's' : ''})`;
                 }
+
+                etapaActual = 'local';
                 await marcarComoSincronizado(reporte.id, {
                     reporteId: (fbRes && fbRes.reporteId) || reporte.reporteId || '',
                     pdfUrl: pdfUrlFinal
@@ -4268,8 +4356,14 @@ async function procesarColaDeEnvio(listaDeReportes) {
                 $row.addClass('list-group-item-success');
                 exitos++;
             } catch (error) {
-                console.error('Error subiendo reporte:', error);
+                console.error(`Error subiendo reporte (etapa: ${etapaActual}):`, error);
+                const motivo = formatearErrorSincronizacion(error, etapaActual);
+                detallesErrores.push(`${reporte.proyecto || 'Reporte'}: ${motivo}`);
                 $status.html('<span class="badge bg-danger"><i class="fas fa-times"></i> Error</span>');
+                const $infoCol = $row.find('.flex-grow-1');
+                if ($infoCol.length) {
+                    $('<small class="text-danger d-block sync-error-detail mt-1"></small>').text(motivo).appendTo($infoCol);
+                }
                 errores++;
             }
             await new Promise(r => setTimeout(r, 500));
@@ -4277,11 +4371,19 @@ async function procesarColaDeEnvio(listaDeReportes) {
         if (errores === 0) {
             await Swal.fire({ icon: 'success', title: 'Proceso Completado', text: `Se enviaron ${exitos} reportes correctamente.`, timer: 1500, showConfirmButton: false, allowOutsideClick: false, allowEscapeKey: false });
         } else {
-            await Swal.fire({ title: 'Proceso Finalizado', text: `Enviados: ${exitos}. Errores: ${errores}.`, icon: 'warning', allowOutsideClick: false, allowEscapeKey: false });
+            const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const listaHtml = detallesErrores.slice(0, 3).map(d => `<div class="small text-danger mt-1">${esc(d)}</div>`).join('');
+            await Swal.fire({
+                title: 'Proceso Finalizado',
+                html: `<div>Enviados: <strong>${exitos}</strong>. Errores: <strong>${errores}</strong>.</div>${listaHtml}`,
+                icon: 'warning',
+                allowOutsideClick: false,
+                allowEscapeKey: false
+            });
         }
     } catch (e) {
         console.error('Error global en procesamiento de cola:', e);
-        await Swal.fire('Error', 'Hubo un problema procesando la cola.', 'error');
+        await Swal.fire('Error', 'Hubo un problema procesando la cola: ' + formatearErrorSincronizacion(e, 'global'), 'error');
     } finally {
         $btnPendientes.html(originalHtmlPendientes);
         await renderizarModalPendientes();

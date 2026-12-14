@@ -3263,9 +3263,13 @@ window.SUPERVISION_FB = (function () {
         });
     }
 
-    async function guardarReporteYHallazgos({ reporte, hallazgos = [], programacionId = '' }) {
+    async function guardarReporteYHallazgos({ reporte, hallazgos = [], programacionId = '', forzarToken = false }) {
         const user = await waitForAuthReady();
         if (!user) throw new Error('Debes iniciar sesión para guardar el reporte.');
+        if (forzarToken) {
+            try { await user.reload(); } catch (e) {}
+            try { await user.getIdToken(true); } catch (e) {}
+        }
 
         const reporteId = truncar(reporte.reporteId || generarIdSeguro('SUP'), 128).replace(/[^a-zA-Z0-9_-]/g, '_');
 
@@ -3287,18 +3291,24 @@ window.SUPERVISION_FB = (function () {
             }
         }
         const parts = fechaIso.split('-');
-        const anio = parseInt(parts[0], 10) || new Date().getFullYear();
-        const mes = parseInt(parts[1], 10) || (new Date().getMonth() + 1);
-        const dia = parseInt(parts[2], 10) || new Date().getDate();
+        const anioRaw = parseInt(parts[0], 10) || new Date().getFullYear();
+        const mesRaw = parseInt(parts[1], 10) || (new Date().getMonth() + 1);
+        const diaRaw = parseInt(parts[2], 10) || new Date().getDate();
+        const anio = Math.min(2100, Math.max(2020, Math.trunc(anioRaw)));
+        const mes = Math.min(12, Math.max(1, Math.trunc(mesRaw)));
+        const dia = Math.min(31, Math.max(1, Math.trunc(diaRaw)));
+        fechaIso = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
         const fechaDisplay = `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${anio}`;
 
+        const sanitizarUid = (val) => String(val || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
         let supNombre = truncar(reporte.supervisor || user.displayName || '', 100);
-        let targetSupervisorUid = user.uid;
+        let targetSupervisorUid = sanitizarUid(user.uid) || user.uid;
         let esAdmin = false;
         try {
             esAdmin = await verificarEsAdmin(user);
             if (esAdmin && supNombre) {
-                targetSupervisorUid = truncar(await resolverUidSupervisorPorNombreAdmin(supNombre), 128);
+                const resolvedUid = sanitizarUid(await resolverUidSupervisorPorNombreAdmin(supNombre));
+                targetSupervisorUid = resolvedUid || sanitizarUid(user.uid) || user.uid;
             } else if (!esAdmin) {
                 // Garantizar perfil activo en /sup_usuarios/{uid} antes de crear el reporte
                 const acceso = await obtenerAccesoPorEmail(user.email);
@@ -3311,7 +3321,7 @@ window.SUPERVISION_FB = (function () {
                 }
             }
         } catch (e) {
-            targetSupervisorUid = user.uid;
+            targetSupervisorUid = sanitizarUid(user.uid) || user.uid;
         }
         if (supNombre.length < 2) supNombre = 'Supervisor';
 
@@ -3325,7 +3335,7 @@ window.SUPERVISION_FB = (function () {
         const proyectoLimpio = truncar(reporte.proyecto || '', 120);
         const proyectoFinal = proyectoLimpio.length >= 2 ? proyectoLimpio : 'Sin Proyecto';
 
-        const reporteDocData = {
+        const reporteCoreData = {
             reporteId: reporteId,
             supervisorUid: esAdmin ? targetSupervisorUid : user.uid,
             supervisor: supNombre,
@@ -3335,9 +3345,9 @@ window.SUPERVISION_FB = (function () {
             fecha: truncar(fechaDisplay, 20),
             fechaIso: fechaIso,
             hora: truncar(reporte.hora || '', 20),
-            dia: Math.trunc(dia),
-            mes: Math.trunc(mes),
-            anio: Math.trunc(anio),
+            dia: dia,
+            mes: mes,
+            anio: anio,
             puntaje: reporte.puntaje !== null && reporte.puntaje !== undefined && reporte.puntaje !== '' && Number.isFinite(Number(reporte.puntaje)) ? Number(reporte.puntaje) : null,
             hallazgos: Array.isArray(hallazgos) ? Math.trunc(Math.min(500, hallazgos.length)) : 0,
             url: truncar(reporte.url || '', 500),
@@ -3350,6 +3360,8 @@ window.SUPERVISION_FB = (function () {
             createdAt: sdk.serverTimestamp(),
             updatedAt: sdk.serverTimestamp()
         };
+
+        const reporteDocData = { ...reporteCoreData };
 
         if (reporte.horaInicio) reporteDocData.horaInicio = truncar(reporte.horaInicio, 20);
         const durMin = numEnRango(reporte.duracionMinutos, 0, 1440, 1);
@@ -3415,19 +3427,66 @@ window.SUPERVISION_FB = (function () {
             // Si el documento no existe aún o getDoc devuelve permiso restringido, intentar crearlo directamente
         }
 
+        let reporteGuardadoFinal = reporteDocData;
         if (!alreadyExisted) {
+            const esPermisoDenegado = (e) => {
+                const code = String((e && e.code) || '').toLowerCase();
+                const msg = String((e && e.message) || '').toLowerCase();
+                return code.includes('permission-denied') || msg.includes('missing or insufficient permissions');
+            };
             try {
                 await sdk.setDoc(reporteRef, reporteDocData);
             } catch (errRep) {
-                console.warn('Diagnóstico escritura sup_reportes:', {
-                    reporteId,
-                    esAdmin,
-                    uidMatch: reporteDocData.supervisorUid === user.uid,
-                    keysCount: Object.keys(reporteDocData).length
-                });
-                handleFirestoreError(errRep, OperationType.CREATE, path);
+                let savedFallback = false;
+                let lastErr = errRep;
+                if (esPermisoDenegado(errRep)) {
+                    // Compatibilidad progresiva: si las reglas desplegadas en servidor no aceptan aún
+                    // campos recientes de geocerca/gpsInicio, degradar solo los campos opcionales nuevos
+                    const sinGeocercaNiGpsIni = { ...reporteDocData };
+                    [
+                        'gpsInicioLat', 'gpsInicioLng', 'gpsInicioPrecisionM', 'gpsObligatorioActivo',
+                        'geocercaInicioOk', 'geocercaInicioDistM', 'geocercaFinOk', 'geocercaFinDistM',
+                        'geocercaRadioM', 'geocercaNivel', 'geocercaNombre', 'geocercaLat', 'geocercaLng'
+                    ].forEach(k => delete sinGeocercaNiGpsIni[k]);
+
+                    const candidatos = [];
+                    if (Object.keys(sinGeocercaNiGpsIni).length < Object.keys(reporteDocData).length) {
+                        candidatos.push(sinGeocercaNiGpsIni);
+                    }
+                    if (Object.keys(reporteCoreData).length < Object.keys(sinGeocercaNiGpsIni).length) {
+                        candidatos.push({ ...reporteCoreData });
+                    }
+                    if (reporteCoreData.supervisorUid !== user.uid) {
+                        candidatos.push({ ...reporteDocData, supervisorUid: user.uid });
+                        candidatos.push({ ...reporteCoreData, supervisorUid: user.uid });
+                    }
+
+                    for (const candidato of candidatos) {
+                        try {
+                            await sdk.setDoc(reporteRef, candidato);
+                            reporteGuardadoFinal = candidato;
+                            savedFallback = true;
+                            console.warn('Reporte guardado con payload compatible tras rechazo de reglas en campos opcionales.');
+                            break;
+                        } catch (errCand) {
+                            lastErr = errCand;
+                            if (!esPermisoDenegado(errCand)) break;
+                        }
+                    }
+                }
+                if (!savedFallback) {
+                    console.warn('Diagnóstico escritura sup_reportes:', {
+                        reporteId,
+                        esAdmin,
+                        uidMatch: reporteDocData.supervisorUid === user.uid,
+                        keysCount: Object.keys(reporteDocData).length,
+                        errorCode: lastErr && lastErr.code
+                    });
+                    handleFirestoreError(lastErr, OperationType.CREATE, path);
+                }
             }
         }
+        Object.assign(reporteDocData, reporteGuardadoFinal);
 
         // Escribir hallazgos en lotes pequeños (máx. 3 docs por batch) para no exceder límite de lecturas en reglas
         const hallazgoIds = [];
@@ -3443,7 +3502,7 @@ window.SUPERVISION_FB = (function () {
                 data: {
                     idHallazgo: hid,
                     reporteId: reporteId,
-                    supervisorUid: esAdmin ? targetSupervisorUid : user.uid,
+                    supervisorUid: reporteGuardadoFinal.supervisorUid || (esAdmin ? targetSupervisorUid : user.uid),
                     supervisor: supNombre,
                     proyecto: proyectoFinal,
                     ubicacion: truncar(reporte.ubicacion || '', 160),

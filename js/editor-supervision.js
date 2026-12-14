@@ -2424,12 +2424,12 @@
         if (!selUbi) return;
         const ubis = (proy && Array.isArray(configDraft.proyectos[proy])) ? configDraft.proyectos[proy] : [];
         if (!ubis.length) {
-            selUbi.innerHTML = `<option value="">Sin ubicaciones (aplica al proyecto)</option>`;
+            selUbi.innerHTML = `<option value="">Todas las ubicaciones (sin ubicaciones registradas)</option>`;
             selUbi.value = '';
             selUbi.disabled = true;
         } else {
             selUbi.disabled = false;
-            selUbi.innerHTML = `<option value="">— Selecciona una ubicación —</option>` +
+            selUbi.innerHTML = `<option value="">Todas las ubicaciones</option>` +
                 ubis.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
             selUbi.value = (preferUbi && ubis.includes(preferUbi)) ? preferUbi : '';
         }
@@ -2443,15 +2443,8 @@
         const selSub = document.getElementById('sitioPagSubUbicacionSelect');
         if (!selSub) return;
 
-        if (!ubis.length) {
-            selSub.innerHTML = `<option value="">Sin sub-ubicaciones</option>`;
-            selSub.value = '';
-            selSub.disabled = true;
-            renderChecklistPaginasSitio();
-            return;
-        }
-        if (!ubi) {
-            selSub.innerHTML = `<option value="">— Selecciona una ubicación primero —</option>`;
+        if (!ubis.length || !ubi) {
+            selSub.innerHTML = `<option value="">Todas las sub-ubicaciones</option>`;
             selSub.value = '';
             selSub.disabled = true;
             renderChecklistPaginasSitio();
@@ -2460,12 +2453,12 @@
 
         const subs = getSubUbicacionesDe(proy, ubi);
         if (!subs.length) {
-            selSub.innerHTML = `<option value="">Sin sub-ubicaciones</option>`;
+            selSub.innerHTML = `<option value="">Todas las sub-ubicaciones (sin sub-ubicaciones)</option>`;
             selSub.value = '';
             selSub.disabled = true;
         } else {
             selSub.disabled = false;
-            selSub.innerHTML = `<option value="">— Selecciona una sub-ubicación —</option>` +
+            selSub.innerHTML = `<option value="">Todas las sub-ubicaciones</option>` +
                 subs.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
             selSub.value = (preferSub && subs.includes(preferSub)) ? preferSub : '';
         }
@@ -2480,16 +2473,94 @@
         const sub = subs.length ? (document.getElementById('sitioPagSubUbicacionSelect')?.value || '') : '';
 
         if (!proy) {
-            return { proy: '', ubi: '', sub: '', alcance: 'proyecto', esDestinoFinal: false, faltante: 'proyecto' };
-        }
-        if (ubis.length > 0 && !ubi) {
-            return { proy, ubi: '', sub: '', alcance: 'proyecto', esDestinoFinal: false, faltante: 'ubicacion' };
-        }
-        if (subs.length > 0 && !sub) {
-            return { proy, ubi, sub: '', alcance: 'ubicacion', esDestinoFinal: false, faltante: 'sububicacion' };
+            return { proy: '', ubi: '', sub: '', alcance: 'proyecto', esDestinoFinal: false, faltante: 'proyecto', totalUbis: 0, totalSubs: 0 };
         }
         const alcance = sub ? 'sububicacion' : (ubi ? 'ubicacion' : 'proyecto');
-        return { proy, ubi, sub, alcance, esDestinoFinal: true, faltante: '' };
+        return {
+            proy,
+            ubi,
+            sub,
+            alcance,
+            esDestinoFinal: true,
+            faltante: '',
+            totalUbis: ubis.length,
+            totalSubs: subs.length
+        };
+    }
+
+    function contarReglasHijasFiltro(proy, alcance, ubi) {
+        const reglas = getReglasFiltroProyecto(proy);
+        if (alcance === 'proyecto') {
+            return reglas.filter(r =>
+                (Array.isArray(r.ubicaciones) && r.ubicaciones.length > 0) ||
+                (Array.isArray(r.subUbicaciones) && r.subUbicaciones.length > 0)
+            ).length;
+        }
+        if (alcance === 'ubicacion' && ubi) {
+            return reglas.filter(r =>
+                Array.isArray(r.ubicaciones) && r.ubicaciones.includes(ubi) &&
+                Array.isArray(r.subUbicaciones) && r.subUbicaciones.length > 0
+            ).length;
+        }
+        return 0;
+    }
+
+    async function limpiarReglasHijasSitioActual() {
+        const { proy, ubi, alcance } = obtenerDestinoSitioPag();
+        if (!proy || alcance === 'sububicacion') return;
+        const hijasCount = contarReglasHijasFiltro(proy, alcance, ubi);
+        if (!hijasCount) return;
+
+        const descAlcance = alcance === 'proyecto'
+            ? `todas las ubicaciones y sub-ubicaciones de ${proy}`
+            : `todas las sub-ubicaciones de ${ubi}`;
+
+        const conf = await Swal.fire({
+            icon: 'question',
+            title: '¿Unificar configuración?',
+            text: `Se eliminarán ${hijasCount} regla(s) específica(s) para que la configuración general actual aplique por igual a ${descAlcance}.`,
+            showCancelButton: true,
+            confirmButtonText: 'Sí, unificar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#2563eb'
+        });
+        if (!conf.isConfirmed) return;
+
+        if (!Array.isArray(configDraft.filtros[proy])) {
+            configDraft.filtros[proy] = getReglasFiltroProyecto(proy);
+        }
+
+        if (alcance === 'proyecto') {
+            configDraft.filtros[proy] = configDraft.filtros[proy].filter(r => {
+                const tieneU = Array.isArray(r.ubicaciones) && r.ubicaciones.length > 0;
+                const tieneS = Array.isArray(r.subUbicaciones) && r.subUbicaciones.length > 0;
+                return !tieneU && !tieneS;
+            });
+        } else if (alcance === 'ubicacion' && ubi) {
+            configDraft.filtros[proy] = configDraft.filtros[proy]
+                .map(r => {
+                    const tieneU = Array.isArray(r.ubicaciones) && r.ubicaciones.includes(ubi);
+                    const tieneS = Array.isArray(r.subUbicaciones) && r.subUbicaciones.length > 0;
+                    if (tieneU && tieneS) {
+                        if (r.ubicaciones.length > 1) {
+                            return { ...r, ubicaciones: r.ubicaciones.filter(u => u !== ubi) };
+                        }
+                        return null;
+                    }
+                    return r;
+                })
+                .filter(Boolean);
+        }
+
+        if (!configDraft.filtros[proy].length) {
+            delete configDraft.filtros[proy];
+        }
+
+        marcarCambios(true);
+        renderChecklistPaginasSitio();
+        renderListaFiltrosProyecto();
+        renderProyectos();
+        toast('success', 'Reglas específicas eliminadas. Ahora todas comparten la misma configuración.');
     }
 
     function renderChecklistPaginasSitio() {
@@ -2497,34 +2568,19 @@
         const banner = document.getElementById('sitioPagBanner');
         const bannerTxt = document.getElementById('sitioPagBannerText');
         const btnQuitar = document.getElementById('btnSitioPagQuitarRegla');
+        const btnLimpiarHijas = document.getElementById('btnSitioPagLimpiarHijas');
         const lblCount = document.getElementById('lblSitioPagCount');
         const toolbar = document.getElementById('sitioPagToolbar');
         if (!cont) return;
 
-        const { proy, ubi, sub, alcance, esDestinoFinal, faltante } = obtenerDestinoSitioPag();
-        if (!proy) {
+        const { proy, ubi, sub, alcance, esDestinoFinal, totalUbis, totalSubs } = obtenerDestinoSitioPag();
+        if (!proy || !esDestinoFinal) {
             if (toolbar) toolbar.style.display = 'none';
             if (btnQuitar) btnQuitar.style.display = 'none';
+            if (btnLimpiarHijas) btnLimpiarHijas.style.display = 'none';
             if (banner) banner.classList.remove('is-custom', 'is-inherited');
             if (bannerTxt) bannerTxt.textContent = 'Crea o selecciona un proyecto primero.';
             cont.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-building"></i>Crea o selecciona un proyecto primero.</div>`;
-            return;
-        }
-
-        if (!esDestinoFinal) {
-            if (toolbar) toolbar.style.display = 'none';
-            if (btnQuitar) btnQuitar.style.display = 'none';
-            if (banner) {
-                banner.classList.remove('is-custom');
-                banner.classList.add('is-inherited');
-            }
-            if (faltante === 'ubicacion') {
-                if (bannerTxt) bannerTxt.innerHTML = `<strong>${escapeHtml(proy)}</strong> tiene ubicaciones configuradas. Selecciona una <strong>Ubicación</strong> arriba para elegir sus páginas.`;
-                cont.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-map-marker-alt"></i>Selecciona una ubicación de <strong>${escapeHtml(proy)}</strong> para ver y elegir sus páginas.</div>`;
-            } else {
-                if (bannerTxt) bannerTxt.innerHTML = `<strong>${escapeHtml(proy)} · ${escapeHtml(ubi)}</strong> tiene sub-ubicaciones configuradas. Selecciona una <strong>Sub-Ubicación</strong> arriba para elegir sus páginas.`;
-                cont.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-sitemap"></i>Selecciona una sub-ubicación de <strong>${escapeHtml(ubi)}</strong> para ver y elegir sus páginas.</div>`;
-            }
             return;
         }
 
@@ -2534,32 +2590,50 @@
         const reglas = getReglasFiltroProyecto(proy);
         const exactIdx = buscarReglaExactaFiltro(proy, alcance, ubi, sub);
         const esPersonalizado = exactIdx >= 0;
+        const sim = resolverReglaFiltroSimulador(proy, ubi, sub);
 
         let activasSet;
         if (esPersonalizado && Array.isArray(reglas[exactIdx]?.paginas)) {
             activasSet = new Set(reglas[exactIdx].paginas);
         } else {
-            const sim = resolverReglaFiltroSimulador(proy, ubi, sub);
             const heredadas = (sim && Array.isArray(sim.paginas))
                 ? sim.paginas.filter(p => p.id !== 'pagina-1' && p.id !== 'pagina-final').map(p => p.id)
                 : pags.map(p => p.id);
             activasSet = new Set(heredadas);
         }
 
-        const destinoLabel = sub ? `${proy} · ${ubi} · ${sub}` : (ubi ? `${proy} · ${ubi}` : proy);
+        const destinoLabel = sub
+            ? `${proy} · ${ubi} · ${sub}`
+            : (ubi
+                ? (totalSubs > 0 ? `${proy} · ${ubi} · Todas las sub-ubicaciones` : `${proy} · ${ubi}`)
+                : (totalUbis > 0 ? `${proy} · Todas las ubicaciones` : proy));
+
+        const hijasCount = contarReglasHijasFiltro(proy, alcance, ubi);
+        const notaHijas = hijasCount > 0
+            ? ` <span class="text-warning-emphasis">(${hijasCount} regla${hijasCount === 1 ? '' : 's'} específica${hijasCount === 1 ? '' : 's'} debajo tienen prioridad.)</span>`
+            : '';
+
         if (banner) {
             banner.classList.remove('is-custom', 'is-inherited');
             banner.classList.add(esPersonalizado ? 'is-custom' : 'is-inherited');
         }
         if (bannerTxt) {
             if (esPersonalizado) {
-                bannerTxt.innerHTML = `<strong>Configuración activa:</strong> ${escapeHtml(destinoLabel)} muestra únicamente las ${activasSet.size} páginas marcadas abajo.`;
+                const sufijoGeneral = alcance === 'proyecto'
+                    ? ' en todas sus ubicaciones y sub-ubicaciones'
+                    : (alcance === 'ubicacion' && totalSubs > 0 ? ' en todas sus sub-ubicaciones' : '');
+                bannerTxt.innerHTML = `<strong>Configuración activa:</strong> ${escapeHtml(destinoLabel)} muestra únicamente las ${activasSet.size} páginas marcadas abajo${sufijoGeneral}.${notaHijas}`;
+            } else if (sim && sim.reglaAplicada && sim.origen && sim.origen !== 'Sin filtro (todas las páginas)') {
+                bannerTxt.innerHTML = `<strong>${escapeHtml(destinoLabel)}:</strong> hereda la regla de <strong>${escapeHtml(sim.origen)}</strong> (${activasSet.size} páginas). Marca o desmarca para definir una configuración propia.${notaHijas}`;
             } else {
-                bannerTxt.innerHTML = `<strong>${escapeHtml(destinoLabel)}:</strong> marca o desmarca las páginas que deseas evaluar en este destino.`;
+                bannerTxt.innerHTML = `<strong>${escapeHtml(destinoLabel)}:</strong> muestra todas las páginas por defecto. Marca o desmarca las páginas que deseas aplicar aquí.${notaHijas}`;
             }
         }
         if (btnQuitar) {
             btnQuitar.style.display = esPersonalizado ? 'inline-flex' : 'none';
+        }
+        if (btnLimpiarHijas) {
+            btnLimpiarHijas.style.display = (esPersonalizado && hijasCount > 0) ? 'inline-flex' : 'none';
         }
         if (lblCount) {
             lblCount.textContent = `${activasSet.size} de ${pags.length} activas`;
@@ -2612,6 +2686,20 @@
                     ) {
                         const restantes = r.subUbicaciones.filter(s => s !== sub);
                         return restantes.length ? { ...r, subUbicaciones: restantes } : null;
+                    }
+                    return r;
+                })
+                .filter(Boolean);
+        }
+
+        // Si existía una regla multi-ubicación previa que incluía esta ubicación, separarla limpiamente
+        if (alcance === 'ubicacion' && ubi) {
+            configDraft.filtros[proy] = configDraft.filtros[proy]
+                .map(r => {
+                    const tieneS = Array.isArray(r.subUbicaciones) && r.subUbicaciones.length > 0;
+                    if (!tieneS && Array.isArray(r.ubicaciones) && r.ubicaciones.length > 1 && r.ubicaciones.includes(ubi)) {
+                        const restantes = r.ubicaciones.filter(u => u !== ubi);
+                        return restantes.length ? { ...r, ubicaciones: restantes } : null;
                     }
                     return r;
                 })
@@ -2688,18 +2776,19 @@
             };
         }
         if (tieneU) {
+            const tieneAlgunaSub = regla.ubicaciones.some(u => getSubUbicacionesDe(proy, u).length > 0);
             return {
                 prio: 2,
                 badge: `<span class="tag-chip tag-amber">Ubicación</span>`,
-                label: regla.ubicaciones.map(escapeHtml).join(', '),
-                textoPlano: regla.ubicaciones.join(', ')
+                label: `${regla.ubicaciones.map(escapeHtml).join(', ')}${tieneAlgunaSub ? ' <span class="text-muted fw-normal">(todas las sub-ubicaciones)</span>' : ''}`,
+                textoPlano: `${regla.ubicaciones.join(', ')}${tieneAlgunaSub ? ' (todas las sub-ubicaciones)' : ''}`
             };
         }
         return {
             prio: 3,
             badge: `<span class="tag-chip tag-blue">Proyecto completo</span>`,
             label: `Todas las ubicaciones de ${escapeHtml(proy)}`,
-            textoPlano: `Todo ${proy}`
+            textoPlano: `Todas las ubicaciones de ${proy}`
         };
     }
 
@@ -4551,6 +4640,7 @@
             toast('info', 'Desmarcadas. Ahora marca las páginas que deseas para este sitio.');
         });
         document.getElementById('btnSitioPagQuitarRegla')?.addEventListener('click', quitarReglaSitioActual);
+        document.getElementById('btnSitioPagLimpiarHijas')?.addEventListener('click', limpiarReglasHijasSitioActual);
 
         document.getElementById('filtroUbicacionFilterSelect')?.addEventListener('change', renderListaFiltrosProyecto);
         document.getElementById('btnNuevoFiltro')?.addEventListener('click', () => {

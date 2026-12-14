@@ -25,13 +25,13 @@
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" defer></script>
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="css/editor-supervision.css?v=3.5.3">
-    <link rel="stylesheet" href="css/supervision-theme.css?v=3.5.3">
+    <link rel="stylesheet" href="css/editor-supervision.css?v=3.5.6">
+    <link rel="stylesheet" href="css/supervision-theme.css?v=3.5.6">
     <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
     <script src="js/endpoints.js"></script>
-    <script src="js/supervision-catalogos.js?v=3.5.3"></script>
-    <script src="js/supervision-firebase.js?v=3.5.3"></script>
-    <script src="js/supervision-auth.js?v=3.5.3"></script>
+    <script src="js/supervision-catalogos.js?v=3.5.6"></script>
+    <script src="js/supervision-firebase.js?v=3.5.6"></script>
+    <script src="js/supervision-auth.js?v=3.5.6"></script>
 </head>
 <body>
     <!-- Overlay de carga -->
@@ -274,11 +274,16 @@
                         <div class="sitio-pag-banner mb-3" id="sitioPagBanner">
                             <div class="sitio-pag-banner-info">
                                 <i class="fas fa-circle-info"></i>
-                                <span id="sitioPagBannerText">Selecciona el destino final para elegir sus páginas.</span>
+                                <span id="sitioPagBannerText">Selecciona un proyecto y, opcionalmente, una ubicación o sub-ubicación para configurar sus páginas.</span>
                             </div>
-                            <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" id="btnSitioPagQuitarRegla" style="display:none;">
-                                <i class="fas fa-rotate-left me-1"></i>Restablecer
-                            </button>
+                            <div class="d-flex align-items-center gap-2 flex-wrap flex-shrink-0">
+                                <button type="button" class="btn btn-sm btn-outline-warning" id="btnSitioPagLimpiarHijas" style="display:none;" title="Eliminar reglas específicas para que esta configuración aplique a todas sin excepciones">
+                                    <i class="fas fa-layer-group me-1"></i>Unificar todas
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger" id="btnSitioPagQuitarRegla" style="display:none;">
+                                    <i class="fas fa-rotate-left me-1"></i>Restablecer
+                                </button>
+                            </div>
                         </div>
 
                         <div class="sitio-pag-toolbar mb-2" id="sitioPagToolbar">
@@ -777,6 +782,6 @@
     </div>
 
     <!-- Script principal del Editor -->
-    <script src="js/editor-supervision.js?v=3.5.3" defer></script>
+    <script src="js/editor-supervision.js?v=3.5.6" defer></script>
 </body>
 </html>

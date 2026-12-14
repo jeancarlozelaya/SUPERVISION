@@ -1,7 +1,7 @@
 // Service Worker independiente del módulo de Supervisión (PIBRISA)
 // Compatible con GitHub Pages, dominio propio y empaquetado PWA/APK
 
-const CACHE_NAME_INDEX = 'pibrisa-sup-v3.5.4';
+const CACHE_NAME_INDEX = 'pibrisa-sup-v3.5.6';
 const RUNTIME_MEDIA_CACHE = 'pibrisa-sup-media-v2';
 const RUNTIME_API_CACHE = 'pibrisa-sup-api-v2';
 
@@ -28,11 +28,13 @@ const CORE_ASSETS = [
     './firebase-applet-config.json',
     './js/endpoints.js',
     './js/pibrisa-core.js',
-    './js/supervision-catalogos.js?v=3.5.3',
-    './js/supervision-firebase.js?v=3.5.3',
-    './js/supervision-auth.js?v=3.5.3',
-    './css/supervision-theme.css?v=3.5.3',
-    './css/menu-supervision.css?v=3.5.3',
+    './js/supervision-catalogos.js?v=3.5.6',
+    './js/supervision-firebase.js?v=3.5.6',
+    './js/supervision-auth.js?v=3.5.6',
+    './js/reporte-supervision.js?v=3.5.6',
+    './js/editor-supervision.js?v=3.5.6',
+    './css/supervision-theme.css?v=3.5.6',
+    './css/menu-supervision.css?v=3.5.6',
     './Im%C3%A1genes/Icono.png'
 ];
 
@@ -237,7 +239,8 @@ self.addEventListener('fetch', function (event) {
     const urlObj = new URL(request.url);
     if (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') return;
 
-    if (urlObj.pathname.endsWith('sw-index.js') ||
+    if (urlObj.hostname === 'localhost' ||
+        urlObj.pathname.endsWith('sw-index.js') ||
         urlObj.pathname.endsWith('version.json') ||
         urlObj.hostname.endsWith('googleapis.com') ||
         urlObj.hostname.endsWith('firebaseapp.com') ||

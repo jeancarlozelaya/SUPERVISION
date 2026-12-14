@@ -801,7 +801,27 @@
             global.addEventListener('load', () => {
                 if (global.__PB_SW_REGISTERED__) return;
                 global.__PB_SW_REGISTERED__ = true;
-                navigator.serviceWorker.register(_baseUrl + 'sw-index.js', { scope: _baseUrl }).catch(() => {});
+                navigator.serviceWorker.addEventListener('message', (event) => {
+                    try {
+                        if (!event.data || event.data.type !== 'SW_ACTIVATED' || !event.data.version) return;
+                        if (global.location && global.location.hostname === 'localhost') return;
+                        if (global.isSyncing) return;
+                        const ver = String(event.data.version);
+                        const reloadKey = 'pb_sw_reloaded_ver';
+                        const prevVer = global.sessionStorage ? global.sessionStorage.getItem(reloadKey) : '';
+                        if (prevVer === ver) return;
+                        if (global.sessionStorage) global.sessionStorage.setItem(reloadKey, ver);
+                        global.location.reload();
+                    } catch {}
+                });
+                navigator.serviceWorker.register(_baseUrl + 'sw-index.js', {
+                    scope: _baseUrl,
+                    updateViaCache: 'none'
+                }).then((reg) => {
+                    if (reg && typeof reg.update === 'function') {
+                        reg.update().catch(() => {});
+                    }
+                }).catch(() => {});
             });
         }
     }
