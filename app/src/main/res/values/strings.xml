@@ -13,4 +13,8 @@
     <string name="share_file_title">Abrir o compartir archivo</string>
     <string name="cd_brand_logo">Logotipo de Pisos Brillantes</string>
     <string name="cd_error_icon">Icono de error de carga</string>
+    <string name="permissions_missing_banner">Activa los permisos de ubicación y cámara para usar GPS y fotos en campo.</string>
+    <string name="action_grant_permissions">Permitir</string>
+    <string name="action_open_settings">Ajustes</string>
+    <string name="cd_dismiss_banner">Cerrar aviso de permisos</string>
 </resources>
