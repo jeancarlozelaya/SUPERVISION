@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#1e293b';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="../../Imágenes/Icono.png">
+    <link rel="icon" href="../../Imágenes/Icono.png" type="image/png">
+    <title>Solicitud de Carnets</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+    <link rel="stylesheet" href="../css/solicitud-carnets.css">
+    <script src="../../js/pibrisa-core.js"></script>
+</head>
+<body class="subpage-body">
+    <div class="container-fluid">
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span><i class="fas fa-id-badge me-2"></i>Solicitudes de Carnet</span>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button class="btn btn-warning btn-sm" id="btn-marcar-todas-vistas" style="display: none;">
+                        <i class="fas fa-check-double me-1"></i>Marcar todas como vistas (<span id="count-no-vistas">0</span>)
+                    </button>
+                    <button class="btn btn-light btn-sm" id="btn-refrescar-carnets">
+                        <i class="fas fa-sync-alt me-1"></i>Actualizar
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <div id="aviso-red-carnets" class="alert alert-warning py-2 px-3 small mb-3" style="display: none;"></div>
+
+                <!-- BARRA DE FILTROS Y EXPORTACIÓN EXCEL -->
+                <div class="carnet-toolbar">
+                    <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
+                        <div class="input-group input-group-sm" style="max-width: 260px;">
+                            <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+                            <input type="text" id="buscar-carnet" class="form-control" placeholder="Buscar nombre o identidad...">
+                        </div>
+                        <select id="filtro-estado-carnet" class="form-select form-select-sm" style="max-width: 175px;">
+                            <option value="todas">Todas las solicitudes</option>
+                            <option value="nuevas">Solo nuevas (sin ver)</option>
+                            <option value="vistas">Solo vistas</option>
+                        </select>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="btn-sel-nuevas">
+                            <i class="fas fa-bell me-1"></i>Sel. Nuevas (<span id="count-nuevas-btn">0</span>)
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-sel-todas">
+                            <i class="fas fa-check-square me-1"></i>Sel. Todas
+                        </button>
+                        <button type="button" class="btn btn-outline-dark btn-sm" id="btn-limpiar-sel">
+                            <i class="fas fa-times me-1"></i>Limpiar
+                        </button>
+                        <button type="button" class="btn btn-success btn-sm fw-bold" id="btn-exportar-excel" disabled>
+                            <i class="fas fa-file-excel me-1"></i>Generar Excel (<span id="count-seleccionadas">0</span>)
+                        </button>
+                    </div>
+                </div>
+
+                <div id="contenedor-carnets"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="../js/perfiles.js?v=3.6.17" defer></script>
+    <script src="../js/config.js?v=3.6.17" defer></script>
+    <script src="../js/db.js?v=3.6.17" defer></script>
+    <script src="../js/solicitud-carnets.js?v=3.6.22" defer></script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+{
+  "name": "Pisos Brillantes · Supervisión",
+  "short_name": "Supervisión",
+  "description": "Módulo de Supervisión, Programación, Hallazgos y Gestión de Empleados de Pisos Brillantes.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#f8fafc",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "Imágenes/pwa/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "Imágenes/pwa/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "Imágenes/pwa/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Reporte de Supervisión",
+      "short_name": "Reporte",
+      "url": "./Reporte de Supervisión.html",
+      "icons": [
+        {
+          "src": "Imágenes/pwa/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Seguimiento de Hallazgos",
+      "short_name": "Hallazgos",
+      "url": "./Seguimiento de Hallazgos.html",
+      "icons": [
+        {
+          "src": "Imágenes/pwa/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Programación de Supervisiones",
+      "short_name": "Programación",
+      "url": "./Programación de Supervisiones.html",
+      "icons": [
+        {
+          "src": "Imágenes/pwa/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Gestión de Empleados",
+      "short_name": "Empleados",
+      "url": "./Gestión de Empleados.html",
+      "icons": [
+        {
+          "src": "Imágenes/pwa/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

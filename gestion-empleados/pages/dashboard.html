@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#1e293b';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="../../Imágenes/Icono.png">
+    <link rel="icon" href="../../Imágenes/Icono.png" type="image/png">
+    <title>Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+    <script src="../../js/pibrisa-core.js"></script>
+</head>
+<body class="subpage-body">
+    <div class="container-fluid">
+        <div class="dashboard-grid">
+            <div class="stat-card personnel-card">
+                <div class="icon text-primary"><i class="fas fa-users"></i></div>
+                <p>Personal</p>
+                <div class="personnel-content">
+                    <div class="personnel-item">
+                        <i class="fas fa-users" style="color:var(--primary-color);"></i>
+                        <span id="total-activos">0</span>
+                        <small>Activos</small>
+                    </div>
+                    <div class="personnel-item">
+                        <i class="fas fa-user-check" style="color:var(--success-color);"></i>
+                        <span id="presentes-hoy">0</span>
+                        <small>Presentes</small>
+                    </div>
+                    <div class="personnel-item">
+                        <i class="fas fa-user-clock" style="color:#0dcaf0;"></i>
+                        <span id="ausencias-hoy">0</span>
+                        <small>Ausentes</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stat-card demographics-card">
+                <div class="icon text-primary"><i class="fas fa-venus-mars"></i></div>
+                <p>Demografía</p>
+                <div class="demographics-content">
+                    <div class="demo-item">
+                        <i class="fas fa-male" style="color:#3498db;"></i>
+                        <span id="dash-hombres">0</span>
+                    </div>
+                    <div class="demo-item">
+                        <i class="fas fa-female" style="color:#e91e63;"></i>
+                        <span id="dash-mujeres">0</span>
+                    </div>
+                    <div class="demo-item">
+                        <i class="fas fa-birthday-cake" style="color:#f39c12;"></i>
+                        <span id="dash-edad">0</span>
+                        <small>Años (Prom)</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stat-card" style="background-color: #e8f8f5;">
+                <div class="icon text-success"><i class="fas fa-shield-alt"></i></div>
+                <h3 id="dashboard-dias-sin-incidentes">0</h3>
+                <p>Días sin Incidentes</p>
+            </div>
+
+            <div class="stat-card" style="background-color: #fff3cd;">
+                <div class="icon text-warning"><i class="fas fa-chart-line"></i></div>
+                <h3 id="rotacion-mes-dashboard">0%</h3>
+                <p>Rotación del Mes</p>
+            </div>
+
+            <div class="stat-card" style="background-color: #d4edda;">
+                <div class="icon text-success"><i class="fas fa-percent"></i></div>
+                <h3 id="asistencia-mes-dashboard">0.00%</h3>
+                <p>% Asistencia del Mes</p>
+            </div>
+
+            <div class="stat-card" style="background-color: #d1ecf1;">
+                <div class="icon text-info"><i class="fas fa-calendar-day"></i></div>
+                <h3 id="ausentismo-mes-dashboard">0.00%</h3>
+                <p>% Ausentismo del Mes</p>
+            </div>
+
+            <div class="stat-card" style="background-color: #f8d7da;">
+                <div class="icon text-danger"><i class="fas fa-gavel"></i></div>
+                <h3 id="disciplina-mes-dashboard">0%</h3>
+                <p>% Acciones Disciplinarias (Mes)</p>
+            </div>
+
+            <div class="stat-card" style="background-color: #d4edda;">
+                <div class="icon text-success"><i class="fas fa-clipboard-check"></i></div>
+                <h3 id="evaluacion-mes-dashboard">0%</h3>
+                <p>% Aprobación Evaluaciones (Mes)</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-user-plus me-2"></i>Últimos 5 Ingresos Registrados</span>
+                <button class="btn btn-success btn-sm" id="btn-ver-todos-ingresos" title="Ver todos los ingresos">
+                    <i class="fas fa-list me-1"></i>Ver todos
+                </button>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover" id="tabla-ultimos-ingresos">
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Nombre</th>
+                                <th>Identidad</th>
+                                <th>Fecha Nacimiento</th>
+                                <th>Sexo</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-user-minus me-2"></i>Últimos 5 Egresos Registrados</span>
+                <button class="btn btn-danger btn-sm" id="btn-ver-todos-egresos" title="Ver todos los egresos">
+                    <i class="fas fa-list me-1"></i>Ver todos
+                </button>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover" id="tabla-ultimos-egresos">
+                        <thead>
+                            <tr>
+                                <th>Fecha Egreso</th>
+                                <th>Nombre</th>
+                                <th>Identidad</th>
+                                <th>Razón</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="../js/perfiles.js"></script>
+    <script src="../js/config.js"></script>
+    <script src="../js/db.js"></script>
+    <script>
+        let datosLocales = {
+            activos: [], ingresos: [], egresos: [], ausencias: [],
+            disciplina: [], evaluaciones: [], incidentes: [], horasExtras: [], asistencia: []
+        };
+        let solicitudesPermisos = [];
+
+        $(document).ready(async function() {
+            await cargarYRenderizar();
+
+            $('#btn-ver-todos-ingresos').on('click', mostrarTodosLosIngresos);
+            $('#btn-ver-todos-egresos').on('click', mostrarTodosLosEgresos);
+
+            $(document).on('click', '#tabla-ultimos-ingresos tbody tr[data-identidad]', function() {
+                abrirDetalleSegunEstado($(this).attr('data-identidad'), 'ingreso');
+            });
+
+            $(document).on('click', '#tabla-ultimos-egresos tbody tr[data-identidad]', function() {
+                abrirDetalleSegunEstado($(this).attr('data-identidad'), 'egreso');
+            });
+
+            if (syncChannel) {
+                syncChannel.onmessage = cargarYRenderizar;
+            }
+            window.addEventListener('message', (event) => {
+                if (event.data && event.data.tipo === 'PB_DB_EVENT') {
+                    cargarYRenderizar();
+                }
+            });
+        });
+
+        function escaparHtml(texto) {
+            return $('<div>').text(texto || '').html().replace(/\n/g, '<br>');
+        }
+
+        async function cargarPermisosCache() {
+            const permCache = await PB_DB.obtenerCache('permisos');
+            solicitudesPermisos = (permCache && permCache.datos) ? permCache.datos : [];
+        }
+
+        async function cargarYRenderizar() {
+            datosLocales = await PB_DB.obtenerDatosPrincipales();
+            await cargarPermisosCache();
+            actualizarDashboard();
+        }
+
+        function actualizarDashboard() {
+            const { activos, ingresos, egresos, ausencias, disciplina, evaluaciones, incidentes, asistencia } = datosLocales;
+            const totalActivos = activos.length;
+            $('#total-activos').text(totalActivos);
+
+            const hombres = activos.filter(c => c.sexo === 'Masculino').length;
+            const mujeres = totalActivos - hombres;
+
+            let sumaEdades = 0, conEdad = 0;
+            activos.forEach(col => {
+                const edad = calcularEdad(col.fechaNacimiento);
+                if (edad !== null) { sumaEdades += edad; conEdad++; }
+            });
+
+            $('#dash-hombres').text(hombres);
+            $('#dash-mujeres').text(mujeres);
+            $('#dash-edad').text(conEdad > 0 ? Math.round(sumaEdades / conEdad) : 0);
+            $('#dashboard-dias-sin-incidentes').text(getDiasSinIncidentes(incidentes));
+
+            const hoy = new Date();
+            hoy.setHours(0, 0, 0, 0);
+            const hoyStr = getHoyStr();
+            const ausenciasHoySinCubrir = ausencias.filter(a => !a.cubiertaPorComodin && hoyStr >= a.fecha && hoyStr <= (a.fechaFin || a.fecha)).length;
+            $('#ausencias-hoy').text(ausenciasHoySinCubrir);
+            $('#presentes-hoy').text(Math.max(0, totalActivos - ausenciasHoySinCubrir));
+
+            const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+            const rotacionMes = calcularRotacionUnificada(activos, egresos, inicioMes, hoy);
+            $('#rotacion-mes-dashboard').text(rotacionMes.porcentaje + '%');
+
+            const asistenciaMes = asistencia.filter(reg => {
+                const f = new Date(reg.fecha + 'T00:00:00');
+                return f.getMonth() === hoy.getMonth() && f.getFullYear() === hoy.getFullYear();
+            });
+            if (asistenciaMes.length > 0) {
+                const sumaPctDiarios = asistenciaMes.reduce((s, r) => {
+                    const pctDia = Math.min(100, (Number(r.presentes || 0) / META_ASISTENCIA) * 100);
+                    return s + pctDia;
+                }, 0);
+                const promPct = sumaPctDiarios / asistenciaMes.length;
+                $('#asistencia-mes-dashboard').text(promPct.toFixed(2) + '%');
+            } else {
+                $('#asistencia-mes-dashboard').text('0.00%');
+            }
+
+            $('#ausentismo-mes-dashboard').text(
+                calcularAusentismoUnificado(activos, egresos, ausencias, inicioMes, hoy) + '%'
+            );
+
+            if (totalActivos > 0) {
+                const accionesMes = disciplina.filter(d => new Date(d.fechaFalta + 'T00:00:00') >= inicioMes).length;
+                $('#disciplina-mes-dashboard').text(((accionesMes / totalActivos) * 100).toFixed(2) + '%');
+
+                const evalsMes = evaluaciones.filter(e => new Date(e.fechaEvaluacion + 'T00:00:00') >= inicioMes);
+                if (evalsMes.length > 0) {
+                    const aprobadas = evalsMes.filter(e => parseFloat(e.notaFinal) >= 70).length;
+                    $('#evaluacion-mes-dashboard').text(((aprobadas / evalsMes.length) * 100).toFixed(2) + '%');
+                } else {
+                    $('#evaluacion-mes-dashboard').text('0.00%');
+                }
+            } else {
+                $('#disciplina-mes-dashboard').text('0.00%');
+                $('#evaluacion-mes-dashboard').text('0.00%');
+            }
+
+            const ultIngresos = [...ingresos].sort((a, b) => new Date(b.fechaInicio) - new Date(a.fechaInicio)).slice(0, 5);
+            const tbodyIng = $('#tabla-ultimos-ingresos tbody').empty();
+            ultIngresos.forEach(ing => {
+                const badgePend = ing._pendienteSync ? ' <span class="badge-offline-pending">Pendiente</span>' : '';
+                tbodyIng.append(`
+                    <tr data-identidad="${ing.identidad}" style="cursor: pointer;">
+                        <td>${formatearFecha(ing.fechaInicio)}</td>
+                        <td>${ing.nombre}${badgePend}</td>
+                        <td>${ing.identidad}</td>
+                        <td>${formatearFecha(ing.fechaNacimiento)}</td>
+                        <td>${ing.sexo}</td>
+                    </tr>`);
+            });
+
+            const ultEgresos = [...egresos].sort((a, b) => new Date(b.fechaEgreso) - new Date(a.fechaEgreso)).slice(0, 5);
+            const tbodyEg = $('#tabla-ultimos-egresos tbody').empty();
+            ultEgresos.forEach(eg => {
+                const badgePend = eg._pendienteSync ? ' <span class="badge-offline-pending">Pendiente</span>' : '';
+                tbodyEg.append(`
+                    <tr data-identidad="${eg.identidad}" style="cursor: pointer;">
+                        <td>${formatearFecha(eg.fechaEgreso)}</td>
+                        <td>${eg.nombre}${badgePend}</td>
+                        <td>${eg.identidad}</td>
+                        <td>${eg.razon}</td>
+                    </tr>`);
+            });
+        }
+
+        function abrirDetalleSegunEstado(identidad, origen = 'ingreso') {
+            if (!identidad) return;
+
+            const colActivo = (datosLocales.activos || []).find(c => c.identidad === identidad);
+            const colEgreso = (datosLocales.egresos || []).find(c => c.identidad === identidad);
+            const colIngreso = (datosLocales.ingresos || []).find(c => c.identidad === identidad);
+
+            if (origen === 'egreso') {
+                if (colEgreso) {
+                    mostrarDetalleColaboradorCompleto(colEgreso, true);
+                } else if (colActivo) {
+                    mostrarDetalleColaboradorCompleto(colActivo, false);
+                }
+                return;
+            }
+
+            if (colActivo) {
+                mostrarDetalleColaboradorCompleto(colActivo, false);
+            } else if (colEgreso) {
+                mostrarDetalleColaboradorCompleto(colEgreso, true);
+            } else if (colIngreso) {
+                mostrarDetalleColaboradorCompleto(colIngreso, false);
+            }
+        }
+
+        // ==================== VENTANA UNIFICADA DE DETALLE (CON PESTAÑA PERMISOS APROBADOS) ====================
+        function mostrarDetalleColaboradorCompleto(colaborador, esEgresado = false) {
+            if (!colaborador) return;
+            const identidad = colaborador.identidad;
+
+            const historialAusencias = (datosLocales.ausencias || []).filter(d => d.identidad === identidad).sort((a,b) => new Date(b.fecha) - new Date(a.fecha));
+            const historialDisciplina = (datosLocales.disciplina || []).filter(d => d.identidad === identidad).sort((a,b) => new Date(b.fechaFalta) - new Date(a.fechaFalta));
+            const historialEvaluaciones = (datosLocales.evaluaciones || []).filter(d => d.identidad === identidad).sort((a,b) => new Date(a.fechaEvaluacion) - new Date(b.fechaEvaluacion));
+            const historialIncidentes = (datosLocales.incidentes || []).filter(d => d.identidad === identidad).sort((a,b) => new Date(b.fechaIncidente) - new Date(a.fechaIncidente));
+            const historialPermisos = (solicitudesPermisos || [])
+                .filter(p => p.identidad === identidad && p.estado === 'Aprobado')
+                .sort((a, b) => new Date(b.fechaPermiso || b.fechaSolicitud) - new Date(a.fechaPermiso || a.fechaSolicitud));
+
+            const estadoColor = esEgresado ? '#e74c3c' : '#2ecc71';
+            const estadoIcono = esEgresado ? 'fa-user-slash' : 'fa-user-check';
+            const fotoSrc = colaborador.fotoUrl || `https://ui-avatars.com/api/?name=${colaborador.nombre.replace(/\s/g, "+")}&background=3498db&color=fff&size=200&font-size=0.5`;
+
+            let edad = '';
+            if (colaborador.fechaNacimiento) {
+                const edadCalculada = calcularEdad(colaborador.fechaNacimiento);
+                if (edadCalculada !== null) edad = edadCalculada;
+            }
+            const duracion = normalizarDuracionContrato(colaborador.duracionContrato);
+
+            function generarContenidoAusencias() {
+                if (historialAusencias.length === 0) {
+                    return `
+                        <div class="text-center py-5">
+                            <div style="width: 60px; height: 60px; background: rgba(46, 204, 113, 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px;">
+                                <i class="fas fa-calendar-check" style="font-size: 28px; color: #2ecc71;"></i>
+                            </div>
+                            <h6 style="color: #2c3e50; font-weight: 600; margin: 0; font-size: 0.95rem;">Sin Ausencias</h6>
+                            <p style="color: #95a5a6; font-size: 0.8rem; margin: 4px 0 0;">No hay ausencias registradas</p>
+                        </div>`;
+                }
+                let html = '<div style="max-height: 350px; overflow-y: auto; padding-right: 5px; text-align: left;">';
+                historialAusencias.forEach((a, index) => {
+                    const fechaFin = a.fechaFin && a.fechaFin !== a.fecha ? ` → ${formatearFecha(a.fechaFin)}` : '';
+                    let badgeColor = 'secondary';
+                    if (a.motivo === 'Incapacidad') badgeColor = 'warning';
+                    else if (a.motivo === 'Falta Injustificada') badgeColor = 'danger';
+                    else if (a.motivo === 'Permiso') badgeColor = 'info';
+
+                    const comodinTag = a.cubiertaPorComodin
+                        ? `<span class="badge bg-success ms-1" style="font-size: 0.65rem;"><i class="fas fa-user-shield me-1"></i>Cubierta: ${escaparHtml(a.comodinNombre || 'Comodín')}</span>`
+                        : '';
+                    html += `
+                        <div style="background: ${index % 2 === 0 ? '#f8f9fa' : 'white'}; border-radius: 8px; padding: 10px 12px; margin-bottom: 5px; border-left: 4px solid var(--bs-${badgeColor});">
+                            <div>
+                                <span class="badge bg-${badgeColor} me-1" style="font-size: 0.7rem;">${a.motivo}</span>
+                                <span style="font-weight: 600; color: #2c3e50; font-size: 0.85rem;">${formatearFecha(a.fecha)}${fechaFin}</span>
+                                <span class="badge bg-secondary ms-1" style="font-size: 0.65rem;">${a.diasIncapacidad || 1} día(s)</span>
+                                ${comodinTag}
+                                ${a.observaciones ? `<div style="margin-top: 4px; font-size: 0.8rem; color: #7f8c8d;"><i class="fas fa-comment me-1"></i>${a.observaciones}</div>` : ''}
+                            </div>
+                        </div>`;
+                });
+                html += '</div>';
+                return html;
+            }
+
+            function generarContenidoDisciplina() {
+                if (historialDisciplina.length === 0) {
+                    return `
+                        <div class="text-center py-5">
+                            <div style="width: 60px; height: 60px; background: rgba(46, 204, 113, 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px;">
+                                <i class="fas fa-check-circle" style="font-size: 28px; color: #2ecc71;"></i>
+                            </div>
+                            <h6 style="color: #2c3e50; font-weight: 600; margin: 0; font-size: 0.95rem;">Sin Disciplina</h6>
+                            <p style="color: #95a5a6; font-size: 0.8rem; margin: 4px 0 0;">No hay acciones disciplinarias</p>
+                        </div>`;
+                }
+                let html = '<div style="max-height: 350px; overflow-y: auto; padding-right: 5px; text-align: left;">';
+                historialDisciplina.forEach((d, index) => {
+                    const motivoTexto = d.motivo || d.descripcionFaltas || 'No especificado';
+                    html += `
+                        <div style="background: ${index % 2 === 0 ? '#f8f9fa' : 'white'}; border-radius: 8px; padding: 10px 12px; margin-bottom: 5px; border-left: 4px solid #e74c3c;">
+                            <div>
+                                <span class="badge bg-danger me-1" style="font-size: 0.7rem;">${formatearFecha(d.fechaFalta)}</span>
+                                <div style="margin-top: 4px; font-size: 0.82rem; color: #2c3e50;">${escaparHtml(motivoTexto)}</div>
+                            </div>
+                        </div>`;
+                });
+                html += '</div>';
+                return html;
+            }
+
+            function generarContenidoEvaluaciones() {
+                if (historialEvaluaciones.length === 0) {
+                    return `
+                        <div class="text-center py-5">
+                            <div style="width: 60px; height: 60px; background: rgba(46, 204, 113, 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px;">
+                                <i class="fas fa-chart-line" style="font-size: 28px; color: #2ecc71;"></i>
+                            </div>
+                            <h6 style="color: #2c3e50; font-weight: 600; margin: 0; font-size: 0.95rem;">Sin Evaluaciones</h6>
+                            <p style="color: #95a5a6; font-size: 0.8rem; margin: 4px 0 0;">No hay evaluaciones registradas</p>
+                        </div>`;
+                }
+                let html = `
+                    <div style="background: #f8f9fa; border-radius: 10px; padding: 12px; margin-bottom: 12px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                            <span style="font-weight: 600; color: #2c3e50; font-size: 0.85rem;"><i class="fas fa-chart-area me-2" style="color: #3498db;"></i>Progreso de Notas</span>
+                            <span class="badge bg-primary" style="font-size: 0.7rem;">${historialEvaluaciones.length} evaluación(es)</span>
+                        </div>
+                        <div class="chart-container" style="height: 140px; margin-bottom: 0;"><canvas id="graficoProgresoCompleto"></canvas></div>
+                    </div>
+                    <div style="max-height: 180px; overflow-y: auto; padding-right: 5px; text-align: left;">`;
+                historialEvaluaciones.forEach((e, index) => {
+                    const nota = parseFloat(e.notaFinal);
+                    let badgeColor = 'success', icono = 'fa-crown';
+                    if (nota < 60) { badgeColor = 'danger'; icono = 'fa-times-circle'; }
+                    else if (nota < 70) { badgeColor = 'warning'; icono = 'fa-exclamation-triangle'; }
+                    else if (nota < 80) { badgeColor = 'info'; icono = 'fa-info-circle'; }
+                    else if (nota < 90) { badgeColor = 'primary'; icono = 'fa-thumbs-up'; }
+
+                    html += `
+                        <div style="background: ${index % 2 === 0 ? '#f8f9fa' : 'white'}; border-radius: 8px; padding: 8px 12px; margin-bottom: 4px; border-left: 4px solid var(--bs-${badgeColor});">
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
+                                <span style="font-size: 0.8rem; color: #7f8c8d;">${formatearFecha(e.fechaEvaluacion)}</span>
+                                <span class="badge bg-${badgeColor}" style="font-size: 0.8rem; padding: 3px 10px;">
+                                    <i class="fas ${icono} me-1"></i>${e.notaFinal}
+                                </span>
+                            </div>
+                            ${e.observaciones ? `<div style="margin-top: 3px; font-size: 0.75rem; color: #7f8c8d;"><i class="fas fa-comment me-1"></i>${e.observaciones}</div>` : ''}
+                        </div>`;
+                });
+                html += '</div>';
+                return html;
+            }
+
+            function generarContenidoIncidentes() {
+                if (historialIncidentes.length === 0) {
+                    return `
+                        <div class="text-center py-5">
+                            <div style="width: 60px; height: 60px; background: rgba(46, 204, 113, 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px;">
+                                <i class="fas fa-shield-alt" style="font-size: 28px; color: #2ecc71;"></i>
+                            </div>
+                            <h6 style="color: #2c3e50; font-weight: 600; margin: 0; font-size: 0.95rem;">Sin Incidentes</h6>
+                            <p style="color: #95a5a6; font-size: 0.8rem; margin: 4px 0 0;">No hay incidentes registrados</p>
+                        </div>`;
+                }
+                let html = '<div style="max-height: 350px; overflow-y: auto; padding-right: 5px; text-align: left;">';
+                historialIncidentes.forEach((inc, index) => {
+                    let badgeColor = 'secondary';
+                    if (inc.categoriaSiso === 'FAT' || inc.categoriaSiso === 'LWC') badgeColor = 'danger';
+                    else if (inc.categoriaSiso === 'MTC') badgeColor = 'warning';
+                    else if (inc.categoriaSiso === 'FAC') badgeColor = 'info';
+                    else if (inc.categoriaSiso === 'N-M') badgeColor = 'success';
+
+                    html += `
+                        <div style="background: ${index % 2 === 0 ? '#f8f9fa' : 'white'}; border-radius: 8px; padding: 10px 12px; margin-bottom: 5px; border-left: 4px solid var(--bs-${badgeColor});">
+                            <div>
+                                <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                                    <span class="badge bg-secondary" style="font-size: 0.65rem;">${formatearFecha(inc.fechaIncidente)}</span>
+                                    <span class="badge bg-${badgeColor}" style="font-size: 0.65rem;">${inc.categoriaSiso}</span>
+                                    ${inc.parteAfectada ? `<span class="badge bg-primary" style="font-size: 0.65rem;">${inc.parteAfectada}</span>` : ''}
+                                </div>
+                                <div style="font-size: 0.8rem; color: #2c3e50;">
+                                    <div><span style="font-weight: 600;">Causa:</span> ${inc.causa}</div>
+                                    <div><span style="font-weight: 600;">Descripción:</span> ${inc.descripcion}</div>
+                                    ${inc.medidas ? `<div style="margin-top: 3px;"><span style="font-weight: 600;">Medidas:</span> <span style="color: #27ae60;">${inc.medidas}</span></div>` : ''}
+                                </div>
+                            </div>
+                        </div>`;
+                });
+                html += '</div>';
+                return html;
+            }
+
+            function generarContenidoPermisos() {
+                if (historialPermisos.length === 0) {
+                    return `
+                        <div class="text-center py-5">
+                            <div style="width: 60px; height: 60px; background: rgba(46, 204, 113, 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px;">
+                                <i class="fas fa-file-alt" style="font-size: 28px; color: #2ecc71;"></i>
+                            </div>
+                            <h6 style="color: #2c3e50; font-weight: 600; margin: 0; font-size: 0.95rem;">Sin Permisos Aprobados</h6>
+                            <p style="color: #95a5a6; font-size: 0.8rem; margin: 4px 0 0;">No hay permisos aprobados registrados</p>
+                        </div>`;
+                }
+                let html = '<div style="max-height: 350px; overflow-y: auto; padding-right: 5px; text-align: left;">';
+                historialPermisos.forEach((p, index) => {
+                    const detalle = p.tipoPermiso === 'dias'
+                        ? `${p.cantidadDias || 1} día(s)`
+                        : (p.horasPermiso || 'Horas');
+                    html += `
+                        <div style="background: ${index % 2 === 0 ? '#f8f9fa' : 'white'}; border-radius: 8px; padding: 10px 12px; margin-bottom: 5px; border-left: 4px solid #2ecc71;">
+                            <div>
+                                <span class="badge bg-success me-1" style="font-size: 0.7rem;">Aprobado</span>
+                                <span class="badge bg-secondary me-1" style="font-size: 0.65rem;">#${escaparHtml(p.codigo)}</span>
+                                <span style="font-weight: 600; color: #2c3e50; font-size: 0.85rem;">${formatearFecha(p.fechaPermiso)}</span>
+                                <span class="badge bg-info text-dark ms-1" style="font-size: 0.65rem;">${escaparHtml(detalle)}</span>
+                                ${p.motivo ? `<div style="margin-top: 4px; font-size: 0.8rem; color: #555;"><i class="fas fa-comment me-1 text-muted"></i>${escaparHtml(p.motivo)}</div>` : ''}
+                            </div>
+                        </div>`;
+                });
+                html += '</div>';
+                return html;
+            }
+
+            const totalAusencias = historialAusencias.length;
+            const totalDisciplina = historialDisciplina.length;
+            const totalEvaluaciones = historialEvaluaciones.length;
+            const totalIncidentes = historialIncidentes.length;
+            const totalPermisos = historialPermisos.length;
+
+            const isMobile = window.innerWidth < 576;
+            const headerPadding = isMobile ? '15px 20px' : '25px 30px';
+            const fotoSize = isMobile ? '70px' : '100px';
+            const nombreSize = isMobile ? '1.2rem' : '1.5rem';
+
+            const modalHtml = `
+                <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 0;">
+                    <div style="background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460); border-radius: 16px; padding: ${headerPadding}; margin: -20px -25px 20px -25px; color: white; position: relative; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.2);">
+                        <div style="position: absolute; top: -50%; right: -20%; width: 200px; height: 200px; background: radial-gradient(circle, rgba(52, 152, 219, 0.1) 0%, transparent 70%); border-radius: 50%;"></div>
+                        <div style="position: absolute; bottom: -40%; left: -10%; width: 180px; height: 180px; background: radial-gradient(circle, rgba(46, 204, 113, 0.08) 0%, transparent 70%); border-radius: 50%;"></div>
+
+                        <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap; position: relative; z-index: 1; justify-content: flex-start;">
+                            <div style="position: relative; flex-shrink: 0;">
+                                <div style="position: absolute; inset: -3px; background: linear-gradient(135deg, ${estadoColor}, #3498db); border-radius: 50%; padding: 3px; box-shadow: 0 0 20px rgba(52,152,219,0.25);">
+                                    <div style="width: 100%; height: 100%; border-radius: 50%; background: #1a1a2e;"></div>
+                                </div>
+                                <img src="${fotoSrc}"
+                                     style="width: ${fotoSize}; height: ${fotoSize}; border-radius: 50%; object-fit: cover; border: 2px solid rgba(255,255,255,0.15); position: relative; z-index: 1;"
+                                     onerror="this.src='https://ui-avatars.com/api/?name=${colaborador.nombre.replace(/\s/g, "+")}&background=3498db&color=fff&size=150&font-size=0.5'" loading="lazy" decoding="async">
+                                <div style="position: absolute; bottom: 0px; right: 0px; background: ${estadoColor}; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: 2px solid white; z-index: 2; box-shadow: 0 2px 8px rgba(0,0,0,0.3);">
+                                    <i class="fas ${estadoIcono}" style="font-size: 10px; color: white;"></i>
+                                </div>
+                            </div>
+
+                            <div style="flex: 1; min-width: 150px; text-align: left;">
+                                <h3 style="margin: 0; font-weight: 700; font-size: ${nombreSize}; letter-spacing: -0.5px; background: linear-gradient(135deg, #fff, #a8d8ea); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; text-align: left;">
+                                    ${colaborador.nombre}
+                                </h3>
+                                <div style="margin-top: 5px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start;">
+                                    <span class="badge" style="background: rgba(255,255,255,0.12); padding: 3px 10px; font-size: 0.7rem;">
+                                        <i class="fas fa-id-card me-1"></i>${colaborador.identidad}
+                                    </span>
+                                    ${colaborador.sexo ? `<span class="badge" style="background: ${colaborador.sexo === 'Masculino' ? 'rgba(52, 152, 219, 0.25)' : 'rgba(231, 76, 60, 0.25)'}; padding: 3px 10px; font-size: 0.7rem;">
+                                        <i class="fas ${colaborador.sexo === 'Masculino' ? 'fa-mars' : 'fa-venus'} me-1"></i>${colaborador.sexo}
+                                    </span>` : ''}
+                                    ${edad ? `<span class="badge" style="background: rgba(241, 196, 15, 0.2); padding: 3px 10px; font-size: 0.7rem;">
+                                        <i class="fas fa-birthday-cake me-1"></i>${edad} años
+                                    </span>` : ''}
+                                    ${colaborador.fechaInicio ? `<span class="badge" style="background: rgba(46, 204, 113, 0.15); color: #2ecc71; border: 1px solid #2ecc71; padding: 3px 10px; font-size: 0.65rem;">
+                                        <i class="fas fa-calendar-plus me-1"></i>${formatearFecha(colaborador.fechaInicio)}
+                                    </span>` : ''}
+                                    ${!esEgresado ? `<span class="badge" style="background: rgba(52, 152, 219, 0.2); color: #a8d8ea; border: 1px solid rgba(52, 152, 219, 0.6); padding: 3px 10px; font-size: 0.65rem;">
+                                        <i class="fas fa-file-signature me-1"></i>Contrato: ${duracion}
+                                    </span>` : ''}
+                                    ${esEgresado && colaborador.fechaEgreso ? `<span class="badge" style="background: rgba(231, 76, 60, 0.15); color: #e74c3c; border: 1px solid #e74c3c; padding: 3px 10px; font-size: 0.65rem;">
+                                        <i class="fas fa-arrow-right me-1"></i>${formatearFecha(colaborador.fechaEgreso)}
+                                    </span>` : ''}
+                                    ${esEgresado && colaborador.razon ? `<span class="badge" style="background: rgba(243, 156, 18, 0.15); color: #f39c12; border: 1px solid #f39c12; padding: 3px 10px; font-size: 0.65rem;">
+                                        <i class="fas fa-info-circle me-1"></i>${colaborador.razon}
+                                    </span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <ul class="nav nav-tabs" id="historialTabs" role="tablist" style="border-bottom: none; margin-bottom: 15px; gap: 3px; background: #f8f9fa; border-radius: 10px; padding: 3px; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; justify-content: flex-start;">
+                        <li class="nav-item" role="presentation" style="flex: 0 0 auto;">
+                            <button class="nav-link active" id="tab-ausencias" data-bs-toggle="tab" data-bs-target="#content-ausencias" type="button" role="tab"
+                                    style="border: none; border-radius: 6px; padding: 6px 12px; font-weight: 600; font-size: 0.75rem; transition: all 0.3s; white-space: nowrap;">
+                                <i class="fas fa-clock me-1"></i>Ausencias
+                                <span class="badge ${totalAusencias > 0 ? 'bg-danger' : 'bg-secondary'}" style="margin-left: 3px; font-size: 0.6rem;">${totalAusencias}</span>
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation" style="flex: 0 0 auto;">
+                            <button class="nav-link" id="tab-permisos" data-bs-toggle="tab" data-bs-target="#content-permisos" type="button" role="tab"
+                                    style="border: none; border-radius: 6px; padding: 6px 12px; font-weight: 600; font-size: 0.75rem; transition: all 0.3s; white-space: nowrap;">
+                                <i class="fas fa-file-alt me-1"></i>Permisos
+                                <span class="badge ${totalPermisos > 0 ? 'bg-success' : 'bg-secondary'}" style="margin-left: 3px; font-size: 0.6rem;">${totalPermisos}</span>
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation" style="flex: 0 0 auto;">
+                            <button class="nav-link" id="tab-disciplina" data-bs-toggle="tab" data-bs-target="#content-disciplina" type="button" role="tab"
+                                    style="border: none; border-radius: 6px; padding: 6px 12px; font-weight: 600; font-size: 0.75rem; transition: all 0.3s; white-space: nowrap;">
+                                <i class="fas fa-gavel me-1"></i>Disciplina
+                                <span class="badge ${totalDisciplina > 0 ? 'bg-danger' : 'bg-secondary'}" style="margin-left: 3px; font-size: 0.6rem;">${totalDisciplina}</span>
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation" style="flex: 0 0 auto;">
+                            <button class="nav-link" id="tab-evaluaciones" data-bs-toggle="tab" data-bs-target="#content-evaluaciones" type="button" role="tab"
+                                    style="border: none; border-radius: 6px; padding: 6px 12px; font-weight: 600; font-size: 0.75rem; transition: all 0.3s; white-space: nowrap;">
+                                <i class="fas fa-chart-bar me-1"></i>Evaluaciones
+                                <span class="badge ${totalEvaluaciones > 0 ? 'bg-danger' : 'bg-secondary'}" style="margin-left: 3px; font-size: 0.6rem;">${totalEvaluaciones}</span>
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation" style="flex: 0 0 auto;">
+                            <button class="nav-link" id="tab-incidentes" data-bs-toggle="tab" data-bs-target="#content-incidentes" type="button" role="tab"
+                                    style="border: none; border-radius: 6px; padding: 6px 12px; font-weight: 600; font-size: 0.75rem; transition: all 0.3s; white-space: nowrap;">
+                                <i class="fas fa-exclamation-triangle me-1"></i>Incidentes
+                                <span class="badge ${totalIncidentes > 0 ? 'bg-danger' : 'bg-secondary'}" style="margin-left: 3px; font-size: 0.6rem;">${totalIncidentes}</span>
+                            </button>
+                        </li>
+                    </ul>
+
+                    <div class="tab-content" style="background: white; border-radius: 10px; padding: 5px;">
+                        <div class="tab-pane fade show active" id="content-ausencias" role="tabpanel">${generarContenidoAusencias()}</div>
+                        <div class="tab-pane fade" id="content-disciplina" role="tabpanel">${generarContenidoDisciplina()}</div>
+                        <div class="tab-pane fade" id="content-evaluaciones" role="tabpanel">${generarContenidoEvaluaciones()}</div>
+                        <div class="tab-pane fade" id="content-incidentes" role="tabpanel">${generarContenidoIncidentes()}</div>
+                        <div class="tab-pane fade" id="content-permisos" role="tabpanel">${generarContenidoPermisos()}</div>
+                    </div>
+                </div>`;
+
+            const styleId = 'historial-dash-style-' + Date.now();
+
+            Swal.fire({
+                title: null,
+                html: modalHtml,
+                width: window.innerWidth < 576 ? '95%' : '900px',
+                showCloseButton: true,
+                showConfirmButton: false,
+                customClass: {
+                    popup: 'animated fadeInDown',
+                    closeButton: 'btn-close-white'
+                },
+                didOpen: () => {
+                    if (historialEvaluaciones.length > 0) {
+                        const ctx = document.getElementById('graficoProgresoCompleto').getContext('2d');
+                        const ordenadas = [...historialEvaluaciones].sort((a,b) => new Date(a.fechaEvaluacion) - new Date(b.fechaEvaluacion));
+                        new Chart(ctx, {
+                            type: 'line',
+                            data: {
+                                labels: ordenadas.map(e => formatearFecha(e.fechaEvaluacion)),
+                                datasets: [{
+                                    label: 'Nota Final',
+                                    data: ordenadas.map(e => parseFloat(e.notaFinal)),
+                                    borderColor: '#3498db',
+                                    backgroundColor: 'rgba(52, 152, 219, 0.15)',
+                                    fill: true,
+                                    tension: 0.4,
+                                    pointBackgroundColor: '#3498db',
+                                    pointBorderColor: 'white',
+                                    pointBorderWidth: 2,
+                                    pointRadius: 4,
+                                    pointHoverRadius: 6
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: {
+                                    legend: { display: false },
+                                    tooltip: { callbacks: { label: (ctx) => 'Nota: ' + ctx.parsed.y } }
+                                },
+                                scales: {
+                                    y: { beginAtZero: true, max: 100, ticks: { stepSize: 20, font: { size: 10 } }, grid: { color: 'rgba(0,0,0,0.05)' } },
+                                    x: { grid: { display: false }, ticks: { font: { size: 9 } } }
+                                }
+                            }
+                        });
+                    }
+
+                    const style = document.createElement('style');
+                    style.id = styleId;
+                    style.textContent = `
+                        #historialTabs .nav-link { color: #7f8c8d; background: transparent; }
+                        #historialTabs .nav-link:hover { color: #2c3e50; background: rgba(52, 152, 219, 0.05); }
+                        #historialTabs .nav-link.active { color: #2c3e50; background: white; box-shadow: 0 2px 8px rgba(0,0,0,0.08); border-bottom: none; }
+                        .swal2-popup { border-radius: 16px !important; padding: 20px !important; }
+                        .swal2-close { color: white !important; opacity: 0.6; transition: all 0.3s; background: rgba(255,255,255,0.1); border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+                        .swal2-close:hover { opacity: 1; background: rgba(255,255,255,0.2); }
+                        .swal2-close:focus { box-shadow: none; }
+                        @media (max-width: 576px) {
+                            .swal2-popup { padding: 15px !important; margin: 10px !important; }
+                            #historialTabs .nav-link { font-size: 0.65rem !important; padding: 4px 8px !important; }
+                        }
+                    `;
+                    document.head.appendChild(style);
+                },
+                willClose: () => {
+                    const el = document.getElementById(styleId);
+                    if (el) el.remove();
+                }
+            });
+        }
+
+        // ==================== TODOS LOS INGRESOS / EGRESOS ====================
+        function mostrarTodosLosIngresos() {
+            const ingresosOrdenados = [...datosLocales.ingresos].sort((a, b) => new Date(b.fechaInicio) - new Date(a.fechaInicio));
+            if (ingresosOrdenados.length === 0) return Swal.fire('Sin Datos', 'No hay registros de ingresos.', 'info');
+
+            const isMobile = window.innerWidth < 576;
+            const fotoSize = isMobile ? '45px' : '55px';
+
+            let html = `
+                <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 0;">
+                    <div style="margin-bottom: 15px;">
+                        <input type="text" id="filtro-ingresos-modal" class="form-control" placeholder="🔍 Buscar por nombre o identidad..."
+                               style="border-radius: 10px; padding: 10px 15px; border: 2px solid #e9ecef; font-size: 0.9rem;">
+                    </div>
+                    <div id="lista-ingresos-modal" style="max-height: 500px; overflow-y: auto; padding-right: 5px;">`;
+
+            ingresosOrdenados.forEach(ing => {
+                const fotoSrc = ing.fotoUrl || `https://ui-avatars.com/api/?name=${ing.nombre.replace(/\s/g, "+")}&background=3498db&color=fff&size=100`;
+                const edad = ing.fechaNacimiento ? calcularEdad(ing.fechaNacimiento) : null;
+                const edadInfo = edad !== null ? `<span class="badge bg-info" style="font-size: 0.65rem; background: rgba(52, 152, 219, 0.15) !important; color: #2c3e50;"><i class="fas fa-birthday-cake me-1"></i>${edad} años</span>` : '';
+
+                html += `
+                    <div class="resumen-disciplina-item" data-identidad="${ing.identidad}"
+                         style="cursor: pointer; border-bottom: 1px solid #f0f0f0; padding: 12px 15px; display: flex; align-items: center; gap: 15px; border-radius: 8px; margin-bottom: 2px;">
+                        <img src="${fotoSrc}" class="resumen-disciplina-img" style="width:${fotoSize};height:${fotoSize};border-radius:50%;object-fit:cover;border:2px solid #2ecc71;flex-shrink:0;" onerror="this.src='https://ui-avatars.com/api/?name=${ing.nombre.replace(/\s/g, "+")}&background=3498db&color=fff&size=100'" loading="lazy" decoding="async">
+                        <div class="resumen-disciplina-info" style="flex: 1; min-width: 0; text-align: left;">
+                            <h6 style="margin: 0; font-weight: 700; color: #2c3e50; font-size: 0.95rem;">${ing.nombre}</h6>
+                            <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; align-items: center;">
+                                <span style="font-size: 0.75rem; color: #7f8c8d;"><i class="fas fa-id-card me-1"></i>${ing.identidad}</span>
+                                <span style="font-size: 0.75rem; color: #7f8c8d;"><i class="fas fa-calendar-plus me-1"></i>${formatearFecha(ing.fechaInicio)}</span>
+                                ${ing.sexo ? `<span style="font-size: 0.75rem; color: #7f8c8d;"><i class="fas ${ing.sexo === 'Masculino' ? 'fa-mars' : 'fa-venus'} me-1"></i>${ing.sexo}</span>` : ''}
+                                ${edadInfo}
+                            </div>
+                        </div>
+                        <span class="badge" style="background: #2ecc71; color: white; padding: 5px 12px; font-size: 0.7rem; border-radius: 20px;"><i class="fas fa-user-plus me-1"></i>Ingreso</span>
+                    </div>`;
+            });
+            html += `</div></div>`;
+
+            Swal.fire({
+                title: '<i class="fas fa-user-plus text-success me-2"></i>Todos los Ingresos Registrados',
+                html,
+                width: isMobile ? '95%' : '700px',
+                showCloseButton: true,
+                showConfirmButton: false,
+                didOpen: () => {
+                    $('#filtro-ingresos-modal').on('input', function() {
+                        const q = $(this).val().toLowerCase();
+                        $('#lista-ingresos-modal .resumen-disciplina-item').each(function() {
+                            $(this).toggle($(this).find('h6').text().toLowerCase().includes(q) || String($(this).attr('data-identidad')).toLowerCase().includes(q));
+                        });
+                    });
+                    $(document).on('click.ingModal', '#lista-ingresos-modal .resumen-disciplina-item', function() {
+                        const identidad = $(this).attr('data-identidad');
+                        Swal.close();
+                        abrirDetalleSegunEstado(identidad, 'ingreso');
+                    });
+                },
+                willClose: () => $(document).off('click.ingModal')
+            });
+        }
+
+        function mostrarTodosLosEgresos() {
+            const egresosOrdenados = [...datosLocales.egresos].sort((a, b) => new Date(b.fechaEgreso) - new Date(a.fechaEgreso));
+            if (egresosOrdenados.length === 0) return Swal.fire('Sin Datos', 'No hay registros de egresos.', 'info');
+
+            const isMobile = window.innerWidth < 576;
+            const fotoSize = isMobile ? '45px' : '55px';
+
+            let html = `
+                <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 0;">
+                    <div style="margin-bottom: 15px;">
+                        <input type="text" id="filtro-egresos-modal" class="form-control" placeholder="🔍 Buscar por nombre o identidad..."
+                               style="border-radius: 10px; padding: 10px 15px; border: 2px solid #e9ecef; font-size: 0.9rem;">
+                    </div>
+                    <div id="lista-egresos-modal" style="max-height: 500px; overflow-y: auto; padding-right: 5px;">`;
+
+            egresosOrdenados.forEach(eg => {
+                const fotoSrc = eg.fotoUrl || `https://ui-avatars.com/api/?name=${eg.nombre.replace(/\s/g, "+")}&background=e74c3c&color=fff&size=100`;
+                const edad = eg.fechaNacimiento ? calcularEdad(eg.fechaNacimiento) : null;
+                const edadInfo = edad !== null ? `<span class="badge bg-info" style="font-size: 0.65rem; background: rgba(52, 152, 219, 0.15) !important; color: #2c3e50;"><i class="fas fa-birthday-cake me-1"></i>${edad} años</span>` : '';
+
+                let motivoColor = '#e74c3c', motivoIcono = 'fa-user-minus';
+                if (eg.razon === 'Renuncia') { motivoColor = '#f39c12'; motivoIcono = 'fa-hand-peace'; }
+                else if (eg.razon === 'Fin de Contrato') { motivoColor = '#3498db'; motivoIcono = 'fa-file-contract'; }
+                else if (eg.razon === 'Despido') { motivoColor = '#e74c3c'; motivoIcono = 'fa-ban'; }
+                else if (eg.razon === 'Abandono') { motivoColor = '#e67e22'; motivoIcono = 'fa-sign-out-alt'; }
+                else if (eg.razon === 'Denegación de Período de Prueba') { motivoColor = '#9b59b6'; motivoIcono = 'fa-times-circle'; }
+
+                html += `
+                    <div class="resumen-disciplina-item" data-identidad="${eg.identidad}"
+                         style="cursor: pointer; border-bottom: 1px solid #f0f0f0; padding: 12px 15px; display: flex; align-items: center; gap: 15px; border-radius: 8px; margin-bottom: 2px;">
+                        <img src="${fotoSrc}" class="resumen-disciplina-img" style="width:${fotoSize};height:${fotoSize};border-radius:50%;object-fit:cover;border:2px solid ${motivoColor};flex-shrink:0;" onerror="this.src='https://ui-avatars.com/api/?name=${eg.nombre.replace(/\s/g, "+")}&background=e74c3c&color=fff&size=100'" loading="lazy" decoding="async">
+                        <div class="resumen-disciplina-info" style="flex: 1; min-width: 0; text-align: left;">
+                            <h6 style="margin: 0; font-weight: 700; color: #2c3e50; font-size: 0.95rem;">${eg.nombre}</h6>
+                            <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; align-items: center;">
+                                <span style="font-size: 0.75rem; color: #7f8c8d;"><i class="fas fa-id-card me-1"></i>${eg.identidad}</span>
+                                <span style="font-size: 0.75rem; color: #7f8c8d;"><i class="fas fa-calendar-times me-1"></i>${formatearFecha(eg.fechaEgreso)}</span>
+                                ${eg.sexo ? `<span style="font-size: 0.75rem; color: #7f8c8d;"><i class="fas ${eg.sexo === 'Masculino' ? 'fa-mars' : 'fa-venus'} me-1"></i>${eg.sexo}</span>` : ''}
+                                ${edadInfo}
+                            </div>
+                        </div>
+                        <span class="badge" style="background: ${motivoColor}; color: white; padding: 5px 12px; font-size: 0.7rem; border-radius: 20px;"><i class="fas ${motivoIcono} me-1"></i>${eg.razon}</span>
+                    </div>`;
+            });
+            html += `</div></div>`;
+
+            Swal.fire({
+                title: '<i class="fas fa-user-minus text-danger me-2"></i>Todos los Egresos Registrados',
+                html,
+                width: isMobile ? '95%' : '700px',
+                showCloseButton: true,
+                showConfirmButton: false,
+                didOpen: () => {
+                    $('#filtro-egresos-modal').on('input', function() {
+                        const q = $(this).val().toLowerCase();
+                        $('#lista-egresos-modal .resumen-disciplina-item').each(function() {
+                            $(this).toggle($(this).find('h6').text().toLowerCase().includes(q) || String($(this).attr('data-identidad')).toLowerCase().includes(q));
+                        });
+                    });
+                    $(document).on('click.egModal', '#lista-egresos-modal .resumen-disciplina-item', function() {
+                        const identidad = $(this).attr('data-identidad');
+                        Swal.close();
+                        abrirDetalleSegunEstado(identidad, 'egreso');
+                    });
+                },
+                willClose: () => $(document).off('click.egModal')
+            });
+        }
+    </script>
+</body>
+</html>

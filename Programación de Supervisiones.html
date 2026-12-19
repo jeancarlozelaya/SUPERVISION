@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#0f172a';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://script.google.com" crossorigin>
+    <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="Imágenes/Icono.png">
+    <link rel="icon" href="Imágenes/Icono.png" type="image/png">
+    <link rel="manifest" href="manifest.json">
+    <script src="js/auth-config.js"></script>
+    <script src="js/pibrisa-core.js"></script>
+    <title>Programación de Supervisiones - Pisos Brillantes</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+
+    <link rel="stylesheet" href="css/programacion-supervisiones.css?v=3.5.9">
+    <link rel="stylesheet" href="css/supervision-theme.css?v=3.5.9">
+    <script src="js/endpoints.js"></script>
+    <script src="js/supervision-catalogos.js?v=3.5.9"></script>
+    <script src="js/supervision-firebase.js?v=3.5.9"></script>
+    <script src="js/supervision-auth.js?v=3.5.9"></script>
+</head>
+<body>
+
+    <div id="overlay">
+        <div class="spinner"></div>
+        <div id="loadingMessage">
+            <h4>Por favor espera un momento...</h4>
+            <p id="loadingSubtext"></p>
+        </div>
+    </div>
+
+    <!-- HEADER -->
+    <header class="sup-topbar">
+        <div class="sup-topbar-inner">
+            <div class="sup-brand">
+                <div class="sup-brand-mark">
+                    <img src="Imágenes/Icono.png" alt="Pisos Brillantes">
+                </div>
+                <div class="sup-brand-text">
+                    <div class="sup-brand-title">Programación de Supervisiones</div>
+                    <div class="sup-brand-sub">Pisos Brillantes</div>
+                </div>
+            </div>
+            <div class="sup-topbar-actions"></div>
+        </div>
+    </header>
+
+    <main class="container-main">
+
+        <!-- ==================== VISTA INICIO DE SESIÓN ==================== -->
+        <section id="vistaLogin" class="login-shell" style="display:none;">
+            <div class="login-card">
+                <div class="login-icon-wrap">
+                    <img src="Imágenes/Icono.png" alt="Pisos Brillantes" style="width:100%;height:100%;object-fit:contain;display:block;">
+                </div>
+                <h2 class="login-heading">Programación de Supervisiones</h2>
+                <p class="login-sub">Inicia sesión con tu correo y contraseña para gestionar tu agenda.</p>
+                <div class="d-grid gap-2 mt-2">
+                    <button type="button" class="btn btn-primary w-100 fw-semibold py-2" onclick="iniciarSesionCorreoDesdeAgenda()">
+                        <i class="fas fa-sign-in-alt me-2"></i>Iniciar sesión
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== WORKSPACE PRINCIPAL ==================== -->
+        <section id="vistaWorkspace" style="display:none;">
+
+            <!-- BARRA DE CONTEXTO Y FILTROS -->
+            <div class="card-custom mb-4">
+                <div class="filters-grid" id="agendaFiltersGrid">
+                    <div id="wrapFiltroSupervisor" style="display:none;">
+                        <label for="filtroSupervisor" class="form-label fw-semibold small">Supervisor</label>
+                        <select id="filtroSupervisor" class="form-select form-select-sm">
+                            <option value="">Todos los supervisores</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="filtroMes" class="form-label fw-semibold small">Mes</label>
+                        <select id="filtroMes" class="form-select form-select-sm"></select>
+                    </div>
+                    <div>
+                        <label for="filtroAnio" class="form-label fw-semibold small">Año</label>
+                        <select id="filtroAnio" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="filter-btn-col">
+                        <button type="button" class="btn-custom btn-sm w-100" id="btnRefrescarAgenda" onclick="cargarAgendaMes({ forzarRefresco: true })">
+                            <i class="fas fa-sync-alt me-1" id="iconRefrescarAgenda"></i>Actualizar
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KPIs -->
+            <div class="kpi-strip mb-4">
+                <div class="kpi-tile">
+                    <div class="kpi-label">Programadas</div>
+                    <div class="kpi-value" id="kpiTotal">0</div>
+                    <div class="kpi-sub" id="kpiTotalSub">En el mes seleccionado</div>
+                </div>
+                <div class="kpi-tile">
+                    <div class="kpi-label">Realizadas</div>
+                    <div class="kpi-value kpi-ok" id="kpiRealizadas">0</div>
+                    <div class="kpi-sub" id="kpiRealizadasSub">Con reporte enviado</div>
+                </div>
+                <div class="kpi-tile">
+                    <div class="kpi-label">Cumplimiento</div>
+                    <div class="kpi-value" id="kpiCumplimiento">0%</div>
+                    <div class="kpi-sub" id="kpiCumplimientoSub">Pendientes y atrasadas</div>
+                </div>
+                <div class="kpi-tile kpi-tile-clickable" onclick="cambiarVista('hallazgos')" role="button" tabindex="0" title="Ver seguimiento de hallazgos">
+                    <div class="kpi-label">Hallazgos</div>
+                    <div class="kpi-value" id="kpiHallazgos">0</div>
+                    <div class="kpi-sub" id="kpiHallazgosSub">Abiertos · Cerrados</div>
+                </div>
+            </div>
+
+            <!-- SELECTOR DE VISTA -->
+            <div class="view-toolbar mb-3">
+                <div class="segmented-control" role="tablist" aria-label="Vista de programación">
+                    <button type="button" class="seg-btn active" id="btnVistaCalendario" onclick="cambiarVista('calendario')">
+                        <i class="far fa-calendar-alt me-1"></i>Calendario
+                    </button>
+                    <button type="button" class="seg-btn" id="btnVistaSemanal" onclick="cambiarVista('semanal')">
+                        <i class="fas fa-calendar-week me-1"></i>Plan Semanal
+                    </button>
+                    <button type="button" class="seg-btn" id="btnVistaHallazgos" onclick="cambiarVista('hallazgos')">
+                        <i class="fas fa-clipboard-check me-1"></i>Hallazgos
+                        <span class="seg-badge" id="badgeHallazgosProg" style="display:none;">0</span>
+                    </button>
+                    <button type="button" class="seg-btn" id="btnVistaEquipo" onclick="cambiarVista('equipo')" style="display:none;">
+                        <i class="fas fa-users me-1"></i>Equipo
+                    </button>
+                </div>
+                <div class="calendar-legend" id="leyendaCalendario" aria-label="Leyenda de estados">
+                    <span class="legend-item"><i class="legend-dot dot-ok"></i>Completado</span>
+                    <span class="legend-item"><i class="legend-dot dot-plan"></i>Programado</span>
+                    <span class="legend-item"><i class="legend-dot dot-draft"></i>Sin enviar</span>
+                    <span class="legend-item"><i class="legend-dot dot-late"></i>Atrasado</span>
+                </div>
+            </div>
+
+            <!-- BARRA DE AGENDA PENDIENTE DE ENVÍO (LOTE) -->
+            <div id="barraBorradoresAgenda" class="draft-sync-bar mb-3" style="display:none;" role="region" aria-live="polite">
+                <div class="draft-sync-info">
+                    <div class="draft-sync-icon"><i class="fas fa-paper-plane"></i></div>
+                    <div>
+                        <div class="draft-sync-title" id="draftSyncTitle">Tienes 0 supervisiones listas para enviar</div>
+                        <div class="draft-sync-sub" id="draftSyncSub">Puedes seguir agregando horarios y enviar toda tu agenda de una sola vez.</div>
+                    </div>
+                </div>
+                <div class="draft-sync-actions">
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="descartarBorradoresAgenda()">
+                        <i class="fas fa-times me-1"></i>Descartar
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm fw-semibold px-3" id="btnEnviarAgendaLote" onclick="enviarBorradoresAgenda()">
+                        <i class="fas fa-paper-plane me-1"></i>Enviar agenda (<span id="draftSyncCount">0</span>)
+                    </button>
+                </div>
+            </div>
+
+            <!-- ==================== VISTA 1: CALENDARIO + AGENDA DEL DÍA ==================== -->
+            <div id="panelCalendario" class="calendar-layout">
+                <div class="card-custom calendar-card">
+                    <div class="cal-header">
+                        <div class="cal-nav-group">
+                            <button type="button" class="cal-nav-btn" onclick="moverMes(-1)" aria-label="Mes anterior">
+                                <i class="fas fa-chevron-left"></i>
+                            </button>
+                            <h2 class="cal-month-title" id="calTituloMes">Diciembre 2026</h2>
+                            <button type="button" class="cal-nav-btn" onclick="moverMes(1)" aria-label="Mes siguiente">
+                                <i class="fas fa-chevron-right"></i>
+                            </button>
+                        </div>
+                        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="irAHoy()">
+                            Hoy
+                        </button>
+                    </div>
+
+                    <div class="cal-weekdays" aria-hidden="true">
+                        <div>Lun</div>
+                        <div>Mar</div>
+                        <div>Mié</div>
+                        <div>Jue</div>
+                        <div>Vie</div>
+                        <div>Sáb</div>
+                        <div>Dom</div>
+                    </div>
+                    <div class="cal-grid" id="calendarioGrid"></div>
+                </div>
+
+                <!-- DETALLE DEL DÍA SELECCIONADO -->
+                <aside class="card-custom day-detail-card">
+                    <div class="day-detail-head">
+                        <div>
+                            <div class="day-detail-kicker" id="diaDetalleSemana">Agenda del día</div>
+                            <h3 class="day-detail-title" id="diaDetalleTitulo">Selecciona un día</h3>
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btnProgramarDiaSel" onclick="abrirModalProgramacion('', fechaSeleccionada)">
+                            <i class="fas fa-plus me-1"></i>Agendar
+                        </button>
+                    </div>
+                    <div id="diaDetalleLista" class="day-events-list"></div>
+                </aside>
+            </div>
+
+            <!-- ==================== VISTA 2: PLAN SEMANAL (LUNES A DOMINGO) ==================== -->
+            <div id="panelSemanal" class="card-custom" style="display:none;">
+                <div class="week-header">
+                    <div class="cal-nav-group">
+                        <button type="button" class="cal-nav-btn" onclick="moverSemana(-1)" aria-label="Semana anterior">
+                            <i class="fas fa-chevron-left"></i>
+                        </button>
+                        <div>
+                            <h2 class="cal-month-title mb-0" id="tituloSemana">Semana actual</h2>
+                            <div class="small text-muted" id="subtituloSemana">Plan ordenado por día y hora sin traslapes</div>
+                        </div>
+                        <button type="button" class="cal-nav-btn" onclick="moverSemana(1)" aria-label="Semana siguiente">
+                            <i class="fas fa-chevron-right"></i>
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="irASemanaActual()">
+                        Esta semana
+                    </button>
+                </div>
+
+                <div id="planSemanalGrid" class="week-days-stack"></div>
+            </div>
+
+            <!-- ==================== VISTA 3: RESUMEN DEL EQUIPO (SOLO ADMIN) ==================== -->
+            <div id="panelEquipo" class="card-custom" style="display:none;">
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3 pb-3 border-bottom">
+                    <div>
+                        <h2 class="cal-month-title mb-1">Desempeño y Seguimiento por Supervisor</h2>
+                        <div class="small text-muted">Resumen consolidado de programación, reportes realizados, porcentaje de cumplimiento y hallazgos en el mes seleccionado.</div>
+                    </div>
+                    <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="verTodosEnCalendario()">
+                        <i class="far fa-calendar-alt me-1"></i>Ver agenda conjunta
+                    </button>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0" id="tablaEquipo">
+                        <thead>
+                            <tr>
+                                <th>Supervisor</th>
+                                <th class="text-end">Programadas</th>
+                                <th class="text-end">Realizadas / Reportes</th>
+                                <th style="width: 170px;">Cumplimiento</th>
+                                <th class="text-end">Calificación</th>
+                                <th>Hallazgos</th>
+                                <th class="text-center" style="width: 155px;">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="equipoCuerpo"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ==================== VISTA 4: SEGUIMIENTO DE HALLAZGOS ==================== -->
+            <div id="panelHallazgos" class="card-custom" style="display:none;">
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3 pb-3 border-bottom">
+                    <div>
+                        <h2 class="cal-month-title mb-1">Seguimiento de Hallazgos</h2>
+                        <div class="small text-muted" id="subtituloHallazgosProg">Seguimiento de tus hallazgos registrados.</div>
+                    </div>
+                    <a href="Seguimiento de Hallazgos.html" class="btn btn-outline-primary btn-sm fw-semibold">
+                        <i class="fas fa-external-link-alt me-1"></i>Atender / Cerrar Hallazgos
+                    </a>
+                </div>
+
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+                    <div class="hal-prog-filters" role="group" aria-label="Filtrar hallazgos por estado">
+                        <button type="button" class="hal-filter-btn active" data-estado="TODOS" onclick="filtrarHallazgosProgEstado('TODOS')">Todos</button>
+                        <button type="button" class="hal-filter-btn" data-estado="Abierto" onclick="filtrarHallazgosProgEstado('Abierto')">Abiertos</button>
+                        <button type="button" class="hal-filter-btn" data-estado="En Proceso" onclick="filtrarHallazgosProgEstado('En Proceso')">En Proceso</button>
+                        <button type="button" class="hal-filter-btn" data-estado="Cerrado" onclick="filtrarHallazgosProgEstado('Cerrado')">Cerrados</button>
+                        <button type="button" class="hal-filter-btn" data-estado="VENCIDOS" onclick="filtrarHallazgosProgEstado('VENCIDOS')">Vencidos</button>
+                    </div>
+                    <div class="input-group input-group-sm" style="max-width: 320px; width: 100%;">
+                        <span class="input-group-text"><i class="fas fa-search text-muted"></i></span>
+                        <input type="text" id="buscarHallazgoProg" class="form-control" placeholder="Buscar ticket, proyecto, área...">
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0" id="tablaHallazgosProg">
+                        <thead>
+                            <tr>
+                                <th style="width: 120px;">Ticket</th>
+                                <th style="width: 185px;">Proyecto / Ubicación</th>
+                                <th>Hallazgo</th>
+                                <th style="width: 95px;">Prioridad</th>
+                                <th style="width: 135px;">Fecha Límite</th>
+                                <th style="width: 115px;">Estado</th>
+                                <th class="text-center" style="width: 85px;">Evidencia</th>
+                            </tr>
+                        </thead>
+                        <tbody id="hallazgosProgCuerpo"></tbody>
+                    </table>
+                    <div id="hallazgosProgVacio" class="empty-state" style="display:none;">
+                        <i class="fas fa-check-circle empty-icon text-success"></i>
+                        <div class="fw-semibold mb-1">No hay hallazgos en esta vista</div>
+                        <div class="small">Los hallazgos registrados en tus supervisiones aparecerán aquí para seguimiento.</div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- ==================== MODAL CREAR / EDITAR PROGRAMACIÓN ==================== -->
+    <div class="modal fade" id="modalProgramacion" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="mpTitulo">
+                        <i class="fas fa-calendar-plus me-2 text-primary"></i>Programar Supervisión
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <form id="formProgramacion" onsubmit="guardarProgramacion(event)">
+                    <div class="modal-body">
+                        <input type="hidden" id="mpId">
+
+                        <div id="mpAlertaChoque" class="clash-alert mb-3" style="display:none;" role="alert">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <span id="mpAlertaChoqueTexto"></span>
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="mpTipoActividad" class="form-label fw-semibold small">Tipo de actividad</label>
+                                <select id="mpTipoActividad" class="form-select" required>
+                                    <option value="Supervisión">Supervisión de proyecto</option>
+                                    <option value="Entrega de Planillas">Entrega de Planillas</option>
+                                    <option value="Visita Eventual">Visita Eventual</option>
+                                    <option value="Realizar Pedido">Realizar Pedido</option>
+                                    <option value="Otra Actividad">Otra Actividad</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6" id="mpColActividadDetalle" style="display:none;">
+                                <label for="mpActividadDetalle" class="form-label fw-semibold small">Especificar actividad</label>
+                                <input type="text" id="mpActividadDetalle" class="form-control" maxlength="120" placeholder="Ej. Reunión con gerencia, compra de insumos...">
+                            </div>
+
+                            <div class="col-12" id="mpNotaNoCumplimiento" style="display:none;">
+                                <div class="activity-kpi-note">
+                                    <i class="fas fa-info-circle"></i>
+                                    <span>Esta actividad se registra en tu agenda diaria, pero <strong>no afecta el % de cumplimiento</strong> de supervisiones.</span>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label for="mpFechaProgramada" class="form-label fw-semibold small">Fecha</label>
+                                <input type="date" id="mpFechaProgramada" class="form-control" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="mpHoraInicio" class="form-label fw-semibold small">Hora de inicio</label>
+                                <input type="time" id="mpHoraInicio" class="form-control" value="08:00" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="mpHoraFin" class="form-label fw-semibold small">Hora de fin</label>
+                                <input type="time" id="mpHoraFin" class="form-control" value="09:00" required>
+                            </div>
+
+                            <div class="col-md-6" id="mpColColaborador">
+                                <label for="mpColaborador" class="form-label fw-semibold small">Colaborador (Supervisor)</label>
+                                <select id="mpColaborador" class="form-select" required>
+                                    <option value="">Seleccionar Colaborador...</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6" id="mpColProyecto">
+                                <label for="mpProyecto" class="form-label fw-semibold small" id="mpLabelProyecto">Proyecto</label>
+                                <select id="mpProyecto" class="form-select" required>
+                                    <option value="">Seleccionar Proyecto...</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-6" id="mpColUbicacion" style="display:none;">
+                                <label for="mpUbicacion" class="form-label fw-semibold small">Ubicación</label>
+                                <select id="mpUbicacion" class="form-select" disabled>
+                                    <option value="">Seleccione un proyecto primero...</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6" id="mpColSubUbicacion" style="display:none;">
+                                <label for="mpSubUbicacion" class="form-label fw-semibold small">Sub Ubicación</label>
+                                <select id="mpSubUbicacion" class="form-select" disabled>
+                                    <option value="">Seleccione una ubicación primero...</option>
+                                </select>
+                            </div>
+
+                            <div class="col-12">
+                                <label for="mpNotas" class="form-label fw-semibold small">Notas / Enfoque (Opcional)</label>
+                                <input type="text" id="mpNotas" class="form-control" placeholder="Ej. Revisar baños, lobby y elevadores">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary btn-sm fw-semibold px-3" id="btnGuardarProg">
+                            <i class="fas fa-save me-1"></i>Guardar Programación
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function(){
+            try {
+                var s = window.SUPERVISION_AUTH && window.SUPERVISION_AUTH.getSession();
+                var w = document.getElementById('vistaWorkspace');
+                var l = document.getElementById('vistaLogin');
+                if (s && w) { w.style.display = 'block'; if (l) l.style.display = 'none'; }
+                else if (l) { l.style.display = 'flex'; if (w) w.style.display = 'none'; }
+            } catch (e) {}
+        })();
+    </script>
+    <script src="js/programacion-supervisiones.js?v=3.5.9" defer></script>
+</body>
+</html>

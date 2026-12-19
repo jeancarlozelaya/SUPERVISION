@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#0f172a';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="Imágenes/Icono.png">
+    <link rel="icon" href="Imágenes/Icono.png" type="image/png">
+    <link rel="manifest" href="manifest.json">
+    <script src="js/endpoints.js?v=3.6.13"></script>
+    <script src="js/pibrisa-core.js"></script>
+    <title>Gestión de Empleados — Pisos Brillantes</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="css/supervision-theme.css?v=3.6.13">
+    <link rel="stylesheet" href="gestion-empleados/css/styles.css?v=3.6.14">
+    <link rel="stylesheet" href="gestion-empleados/css/gestion-empleados-shell.css?v=3.6.19">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" defer></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js" defer></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" defer></script>
+    <script src="js/supervision-firebase.js?v=3.6.22" defer></script>
+    <script src="js/supervision-auth.js?v=3.6.22" defer></script>
+    <style>
+        body.pb-ch-view .pb-ch-hide,
+        body.pb-ch-view #btn-sync,
+        body.pb-ch-view #pb-perfil-admin-actions { display: none !important; }
+    </style>
+</head>
+<body>
+    <div id="main-content">
+        <!-- ENCABEZADO STICKY CON DISEÑO UNIFICADO DE SUPERVISIÓN -->
+        <div class="pb-sticky-header" id="pb-sticky-header">
+            <header class="sup-topbar sup-topbar--compact">
+                <div class="sup-topbar-inner">
+                    <div class="sup-brand">
+                        <div class="sup-brand-mark">
+                            <img src="Imágenes/Icono.png" alt="Pisos Brillantes">
+                        </div>
+                        <div class="sup-brand-text">
+                            <div class="sup-brand-title">Gestión de Empleados</div>
+                            <div class="sup-brand-sub">Pisos Brillantes</div>
+                        </div>
+                    </div>
+                    <div class="sup-topbar-actions pb-sup-header-actions">
+                        <button id="btn-sugerencias-header" class="header-btn pb-topbar-btn sugerencias-btn" style="display: none;" title="Sugerencias nuevas sin ver">
+                            <i class="fas fa-comment-dots"></i>
+                            <span id="badge-sugerencias" class="badge-pendientes">0</span>
+                        </button>
+                        <button id="btn-carnets-header" class="header-btn pb-topbar-btn carnets-btn" style="display: none;" title="Solicitudes de carnet nuevas sin ver">
+                            <i class="fas fa-id-badge"></i>
+                            <span id="badge-carnets" class="badge-pendientes">0</span>
+                        </button>
+                        <button id="btn-permisos-header" class="header-btn pb-topbar-btn permisos-btn" style="display: none;" title="Solicitudes de permiso pendientes">
+                            <i class="fas fa-clock"></i>
+                            <span id="badge-permisos" class="badge-pendientes">0</span>
+                        </button>
+                        <div class="conexion-indicator online pb-topbar-wifi" id="conexion-indicator" title="Conectado a internet">
+                            <i class="fas fa-wifi" id="conexion-icon"></i>
+                            <div class="conexion-tooltip" id="conexion-tooltip">Conectado a internet</div>
+                        </div>
+                        <button id="btn-sync" class="header-btn pb-topbar-btn" title="Revisar y sincronizar cambios pendientes">
+                            <i class="fas fa-cloud-upload-alt"></i>
+                            <span id="badge-pendientes" class="badge-pendientes" style="display: none;">0</span>
+                        </button>
+                        <button id="btn-descargar-servidor" class="header-btn pb-topbar-btn" title="Actualizar datos desde el servidor">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </div>
+                </div>
+            </header>
+            <div class="offline-banner" id="offline-banner">
+                <i class="fas fa-wifi"></i> Sin conexión a internet — Trabajando con datos locales guardados.
+            </div>
+        </div>
+
+        <!-- GATE DE SESIÓN (SOLO SI NO HAY USUARIO AUTENTICADO) -->
+        <div id="ge-auth-gate" class="ge-gate" style="display: none;">
+            <div class="ge-gate-card">
+                <div class="ge-gate-icon"><i class="fas fa-user-lock"></i></div>
+                <h4 class="fw-bold mb-2">Inicia sesión para continuar</h4>
+                <p class="text-muted small mb-4">Accede con tu cuenta de Supervisión para gestionar colaboradores y registros de tus proyectos asignados.</p>
+                <button type="button" id="btn-ge-iniciar-sesion" class="btn btn-primary px-4">
+                    <i class="fas fa-sign-in-alt me-2"></i>Iniciar sesión
+                </button>
+            </div>
+        </div>
+
+        <div class="container-fluid py-2" id="ge-app-shell" style="display: none;">
+            <!-- BARRA SELECTOR DE PERFIL (PROYECTO / UBICACIÓN) -->
+            <div class="pb-perfil-bar" id="pb-perfil-bar">
+                <div class="pb-perfil-selector-group">
+                    <div class="pb-perfil-field">
+                        <label for="select-proyecto-activo" class="pb-perfil-label">
+                            <i class="fas fa-building"></i> Proyecto:
+                        </label>
+                        <select id="select-proyecto-activo" class="form-select form-select-sm pb-perfil-select" aria-label="Seleccionar Proyecto">
+                            <option value="">Cargando proyectos...</option>
+                        </select>
+                    </div>
+                    <div class="pb-perfil-field" id="wrap-ubicacion-activo" style="display: none;">
+                        <label for="select-ubicacion-activo" class="pb-perfil-label">
+                            <i class="fas fa-map-marker-alt"></i> Ubicación:
+                        </label>
+                        <select id="select-ubicacion-activo" class="form-select form-select-sm pb-perfil-select" aria-label="Seleccionar Ubicación"></select>
+                    </div>
+                </div>
+                <div class="pb-perfil-actions" id="pb-perfil-admin-actions" style="display: none;">
+                    <button type="button" id="btn-nuevo-perfil" class="btn btn-primary btn-sm" title="Crear nuevo perfil de proyecto o ubicación">
+                        <i class="fas fa-plus me-1"></i>Nuevo Perfil
+                    </button>
+                    <button type="button" id="btn-gestionar-perfiles" class="btn btn-outline-secondary btn-sm" title="Editar, eliminar o asignar supervisores a perfiles">
+                        <i class="fas fa-sliders-h me-1"></i>Gestionar
+                    </button>
+                    <button type="button" id="btn-importar-excel" class="btn btn-success btn-sm" title="Importar colaboradores desde archivo de Excel">
+                        <i class="fas fa-file-excel me-1"></i>Importar Excel
+                    </button>
+                </div>
+            </div>
+
+            <!-- ESTADO SIN PERFIL -->
+            <div id="pb-sin-perfil-view" class="pb-sin-perfil-card" style="display: none;">
+                <div class="pb-sin-perfil-icon"><i class="fas fa-folder-open"></i></div>
+                <h4 class="fw-bold mb-2" id="pb-sin-perfil-titulo">No hay perfiles disponibles</h4>
+                <p class="text-muted mb-3" id="pb-sin-perfil-desc">Crea un perfil de Proyecto / Ubicación para comenzar a gestionar los colaboradores.</p>
+                <button type="button" id="btn-crear-primer-perfil" class="btn btn-primary px-4" style="display: none;">
+                    <i class="fas fa-plus me-2"></i>Crear Primer Perfil
+                </button>
+            </div>
+
+            <!-- CONTENEDOR PRINCIPAL DE PESTAÑAS + SUBPÁGINA -->
+            <div id="pb-workspace-container" style="display: none;">
+                <!-- PESTAÑAS INMOVILIZADAS -->
+                <div class="card pb-tabs-card" id="pb-tabs-card">
+                    <div class="card-header">
+                        <ul class="nav nav-tabs card-header-tabs" id="myTab" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active open-iframe" id="dashboard-tab" type="button" role="tab"
+                                        data-title="Resumen de Colaboradores" data-icon="fas fa-home" data-url="gestion-empleados/pages/dashboard.html">
+                                    <i class="fas fa-home me-2"></i>Dashboard
+                                </button>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#" role="button" aria-expanded="false">
+                                    <i class="fas fa-users me-2"></i>Colaboradores
+                                </a>
+                                <ul class="dropdown-menu">
+                                    <li><a class="dropdown-item open-iframe" data-title="Registrar Colaborador" data-icon="fas fa-user-plus" data-url="gestion-empleados/pages/registrar-colaborador.html"><i class="fas fa-user-plus me-2"></i>Registrar Colaborador</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Colaboradores Activos" data-icon="fas fa-user-check" data-url="gestion-empleados/pages/personal-activo.html"><i class="fas fa-user-check me-2"></i>Colaboradores Activos</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Actualización Masiva de Fotos" data-icon="fas fa-camera" data-url="gestion-empleados/pages/actualizacion-fotos.html"><i class="fas fa-camera me-2"></i>Actualización de Fotos</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Vencimiento de Contratos" data-icon="fas fa-file-contract" data-url="gestion-empleados/pages/vencimiento-contratos.html"><i class="fas fa-file-contract me-2"></i>Vencimiento de Contratos</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Colaboradores Egresados" data-icon="fas fa-user-slash" data-url="gestion-empleados/pages/egresados.html"><i class="fas fa-user-slash me-2"></i>Colaboradores Egresados</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Índice de Rotación" data-icon="fas fa-exchange-alt" data-url="gestion-empleados/pages/rotacion.html"><i class="fas fa-exchange-alt me-2"></i>Rotación</a></li>
+                                </ul>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#" role="button" aria-expanded="false">
+                                    <i class="fas fa-calendar-check me-2"></i>Asistencia y Ausencias
+                                </a>
+                                <ul class="dropdown-menu">
+                                    <li><a class="dropdown-item open-iframe" data-title="Control de Asistencia" data-icon="fas fa-clipboard-check" data-url="gestion-empleados/pages/control-asistencia.html"><i class="fas fa-clipboard-check me-2"></i>Control de Asistencia</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Registrar Ausencia" data-icon="fas fa-user-times" data-url="gestion-empleados/pages/registrar-ausencia.html"><i class="fas fa-user-times me-2"></i>Registrar Ausencia</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Historial de Ausencias" data-icon="fas fa-calendar-times" data-url="gestion-empleados/pages/historial-ausencias.html"><i class="fas fa-calendar-times me-2"></i>Historial de Ausencias</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Planilla Quincenal" data-icon="fas fa-file-invoice-dollar" data-url="gestion-empleados/pages/planilla-quincenal.html"><i class="fas fa-file-invoice-dollar me-2"></i>Planilla Quincenal</a></li>
+                                </ul>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#" role="button" aria-expanded="false">
+                                    <i class="fas fa-gavel me-2"></i>Disciplina y Evaluación
+                                </a>
+                                <ul class="dropdown-menu">
+                                    <li><a class="dropdown-item open-iframe" data-title="Registrar Disciplina" data-icon="fas fa-edit" data-url="gestion-empleados/pages/registrar-disciplina.html"><i class="fas fa-edit me-2"></i>Registrar Disciplina</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Historial de Disciplina" data-icon="fas fa-gavel" data-url="gestion-empleados/pages/disciplina.html"><i class="fas fa-gavel me-2"></i>Historial de Disciplina</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Historial de Evaluaciones" data-icon="fas fa-chart-bar" data-url="gestion-empleados/pages/evaluaciones.html"><i class="fas fa-chart-bar me-2"></i>Historial de Evaluaciones</a></li>
+                                </ul>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#" role="button" aria-expanded="false">
+                                    <i class="fas fa-exclamation-triangle me-2"></i>Incidentes
+                                </a>
+                                <ul class="dropdown-menu">
+                                    <li><a class="dropdown-item open-iframe" data-title="Registrar Incidente" data-icon="fas fa-edit" data-url="gestion-empleados/pages/registrar-incidente.html"><i class="fas fa-edit me-2"></i>Registrar Incidente</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Historial de Incidentes" data-icon="fas fa-history" data-url="gestion-empleados/pages/historial-incidentes.html"><i class="fas fa-history me-2"></i>Historial de Incidentes</a></li>
+                                </ul>
+                            </li>
+                            <li class="nav-item dropdown" id="nav-mensajeria">
+                                <a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#" role="button" aria-expanded="false">
+                                    <i class="fas fa-envelope me-2"></i>Mensajería
+                                </a>
+                                <ul class="dropdown-menu">
+                                    <li><a class="dropdown-item open-iframe" data-title="Buzón de Sugerencias" data-icon="fas fa-comment-dots" data-url="gestion-empleados/pages/buzon-sugerencias.html"><i class="fas fa-comment-dots me-2"></i>Buzón de Sugerencias</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Solicitud de Carnets" data-icon="fas fa-id-badge" data-url="gestion-empleados/pages/solicitud-carnets.html"><i class="fas fa-id-badge me-2"></i>Solicitud de Carnets</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Gestión de Permisos" data-icon="fas fa-file-alt" data-url="gestion-empleados/pages/gestion-permisos.html"><i class="fas fa-file-alt me-2"></i>Gestión de Permisos</a></li>
+                                    <li><a class="dropdown-item open-iframe" data-title="Registro de Participación" data-icon="fas fa-graduation-cap" data-url="gestion-empleados/pages/examenes.html"><i class="fas fa-graduation-cap me-2"></i>Registro de Participación</a></li>
+                                    <li id="nav-item-encuestas" style="display: none;"><a class="dropdown-item open-iframe" data-title="Registro de Encuestas" data-icon="fas fa-clipboard-list" data-url="gestion-empleados/pages/encuestas.html"><i class="fas fa-clipboard-list me-2"></i>Registro de Encuestas</a></li>
+                                </ul>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link open-iframe" id="cumpleaneros-tab" type="button" role="tab"
+                                        data-title="Cumpleañeros del Mes" data-icon="fas fa-birthday-cake" data-url="gestion-empleados/pages/cumpleaneros.html">
+                                    <i class="fas fa-birthday-cake me-2"></i>Cumpleañeros<span id="cumple-tab-gift" class="cumple-tab-gift" style="display: none;" title="¡Hoy hay cumpleaños!" aria-label="Hoy hay cumpleaños">🎁</span>
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation" id="nav-historial-cambios" style="display: none;">
+                                <button class="nav-link open-iframe" id="historial-cambios-tab" type="button" role="tab"
+                                        data-title="Historial de Cambios (Auditoría Global)" data-icon="fas fa-shield-alt" data-url="gestion-empleados/pages/historial-cambios.html">
+                                    <i class="fas fa-shield-alt me-2"></i>Historial de Cambios
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- CONTENIDO DESPLAZABLE -->
+                <div class="card pb-body-card">
+                    <div class="card-body p-0">
+                        <div class="tab-content" id="myTabContent">
+                            <div class="tab-pane fade show active" id="subpagina-pane" role="tabpanel">
+                                <div class="tab-title">
+                                    <h2 id="subpagina-titulo">Resumen de Colaboradores</h2>
+                                </div>
+                                <iframe id="iframeSubpagina" src="about:blank" scrolling="no"></iframe>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- OVERLAY LOADING -->
+    <div id="overlay" style="display: flex;" role="status" aria-live="polite">
+        <div class="spinner"></div>
+        <div id="loadingMessage">
+            <h4>Por favor espera un momento...</h4>
+            <p></p>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="gestion-empleados/js/ge-firebase.js?v=3.6.23" defer></script>
+    <script src="gestion-empleados/js/perfiles.js?v=3.6.23" defer></script>
+    <script src="gestion-empleados/js/config.js?v=3.6.19" defer></script>
+    <script src="gestion-empleados/js/db.js?v=3.6.19" defer></script>
+    <script src="gestion-empleados/js/sync.js?v=3.6.23" defer></script>
+    <script src="gestion-empleados/js/importar-excel.js?v=3.6.19" defer></script>
+    <script src="gestion-empleados/js/gestion-empleados-shell.js?v=3.6.23" defer></script>
+</body>
+</html>

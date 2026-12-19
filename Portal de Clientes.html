@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#0b1220';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1d4ed8">
+    <link rel="apple-touch-icon" href="Imágenes/Icono.png">
+    <link rel="icon" href="Imágenes/Icono.png" type="image/png">
+    <title>Portal de Clientes · Pisos Brillantes</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/portal-clientes.css?v=3.5.9">
+
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="js/endpoints.js"></script>
+    <script src="js/supervision-firebase.js?v=3.5.9"></script>
+</head>
+<body>
+
+    <!-- ==================== BARRA SUPERIOR ==================== -->
+    <header class="cli-topbar">
+        <div class="cli-topbar-inner">
+            <div class="cli-brand">
+                <div class="cli-brand-mark">
+                    <img src="Imágenes/Icono.png" alt="Pisos Brillantes">
+                </div>
+                <div class="cli-brand-text">
+                    <div class="cli-brand-title">Portal de Clientes</div>
+                    <div class="cli-brand-sub">Pisos Brillantes · Control de Calidad</div>
+                </div>
+            </div>
+
+            <div class="cli-top-actions">
+                <button type="button" class="cli-icon-btn" id="btnCliTema" title="Cambiar tema claro / oscuro" aria-label="Cambiar tema">
+                    <i class="fas fa-moon" id="iconCliTema"></i>
+                </button>
+                <div class="cli-user-bar" id="cliUserBar" style="display:none;">
+                    <button type="button" class="cli-icon-btn" id="btnCliRefrescar" title="Actualizar información" aria-label="Actualizar información">
+                        <i class="fas fa-rotate" id="iconCliRefrescar"></i>
+                    </button>
+                    <button type="button" class="cli-icon-btn" id="btnCliCambiarClave" title="Cambiar mi contraseña" aria-label="Cambiar mi contraseña">
+                        <i class="fas fa-key"></i>
+                    </button>
+                    <button type="button" class="cli-logout-btn" id="btnCliSalir">
+                        <i class="fas fa-right-from-bracket"></i>
+                        <span>Salir</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="cli-main">
+
+        <!-- ==================== ESTADO DE CARGA INICIAL ==================== -->
+        <section id="cliBootScreen" class="cli-boot-wrap">
+            <div class="cli-boot-card">
+                <i class="fas fa-circle-notch fa-spin cli-boot-spin"></i>
+                <div class="cli-boot-txt">Verificando sesión...</div>
+            </div>
+        </section>
+
+        <!-- ==================== PANTALLA DE INICIO DE SESIÓN ==================== -->
+        <section id="cliLoginGate" class="cli-gate-wrap" style="display:none;">
+            <div class="cli-gate-card">
+                <div class="cli-gate-logo-box">
+                    <img src="Imágenes/Icono.png" alt="Pisos Brillantes">
+                </div>
+                <h1 class="cli-gate-title">Portal de Clientes</h1>
+                <p class="cli-gate-sub">Consulta reportes de supervisión, porcentajes de cumplimiento y seguimiento de hallazgos en tiempo real.</p>
+
+                <div id="cliInternalNotice" class="cli-notice-box" style="display:none;">
+                    <div class="cli-notice-text" id="cliInternalNoticeText"></div>
+                    <a href="index.html" class="cli-notice-link">
+                        <i class="fas fa-arrow-left"></i><span>Volver al módulo interno</span>
+                    </a>
+                </div>
+
+                <div id="cliLoginError" class="cli-alert is-err" role="alert"></div>
+                <div id="cliLoginSuccess" class="cli-alert is-ok" role="status"></div>
+
+                <form id="cliLoginForm" novalidate>
+                    <div class="cli-field">
+                        <label for="cliEmailInput">Correo electrónico</label>
+                        <input type="email" id="cliEmailInput" autocomplete="username" placeholder="nombre@empresa.com" required>
+                    </div>
+
+                    <div class="cli-field">
+                        <label for="cliPassInput">Contraseña</label>
+                        <div class="cli-pwd-wrap">
+                            <input type="password" id="cliPassInput" autocomplete="current-password" placeholder="Ingresa tu contraseña" required>
+                            <button type="button" class="cli-pwd-toggle" id="cliTogglePass" aria-label="Mostrar u ocultar contraseña">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="cli-forgot-row">
+                        <button type="button" class="cli-link-btn" id="cliBtnForgot">¿Olvidaste tu contraseña?</button>
+                    </div>
+
+                    <button type="submit" class="cli-submit-btn" id="cliBtnSubmit">
+                        <i class="fas fa-sign-in-alt"></i>
+                        <span>Ingresar al Portal</span>
+                    </button>
+                </form>
+
+                <div class="cli-gate-foot">
+                    ¿Necesitas acceso o asistencia? Contacta a tu ejecutivo de cuenta en <strong>Pisos Brillantes</strong>.
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== DASHBOARD EJECUTIVO DEL CLIENTE ==================== -->
+        <section id="cliDashboard" class="cli-dash" style="display:none;">
+
+            <!-- Encabezado ejecutivo con alcance asignado -->
+            <div class="cli-hero-bar">
+                <div class="cli-hero-left">
+                    <div class="cli-hero-kicker" id="cliHeroEmpresa">PORTAL EJECUTIVO</div>
+                    <h1 class="cli-hero-title" id="cliHeroProyecto">—</h1>
+                    <div class="cli-hero-meta">
+                        <span id="cliHeroScope"><i class="fas fa-location-dot"></i> —</span>
+                        <span class="cli-meta-sep">·</span>
+                        <span id="cliHeroContacto"><i class="fas fa-user"></i> —</span>
+                    </div>
+                </div>
+                <div class="cli-hero-right">
+                    <div class="cli-sync-note" id="cliSyncNote">Actualizado hace un momento</div>
+                </div>
+            </div>
+
+            <!-- Barra de filtros -->
+            <div class="cli-filter-bar">
+                <div class="cli-filter-group">
+                    <label for="cliFiltroMes">Periodo</label>
+                    <select id="cliFiltroMes" class="cli-select">
+                        <option value="TODOS">Todos los meses</option>
+                    </select>
+                </div>
+
+                <div class="cli-filter-group" id="cliFiltroUbicWrap" style="display:none;">
+                    <label for="cliFiltroUbic">Ubicación</label>
+                    <select id="cliFiltroUbic" class="cli-select">
+                        <option value="TODAS">Todas las ubicaciones</option>
+                    </select>
+                </div>
+
+                <div class="cli-filter-group cli-filter-search">
+                    <label for="cliBuscarInput">Buscar</label>
+                    <div class="cli-search-box">
+                        <i class="fas fa-search"></i>
+                        <input type="text" id="cliBuscarInput" placeholder="Buscar por ubicación, supervisor, área o hallazgo...">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4 KPIs ejecutivos -->
+            <div class="cli-kpi-grid">
+                <div class="cli-kpi-card">
+                    <div class="cli-kpi-head">
+                        <span class="cli-kpi-label">Porcentaje de Cumplimiento</span>
+                        <span class="cli-kpi-ico is-brand"><i class="fas fa-award"></i></span>
+                    </div>
+                    <div class="cli-kpi-value" id="kpiCumplimiento">—</div>
+                    <div class="cli-kpi-sub" id="kpiCumplimientoSub">Promedio del periodo</div>
+                </div>
+
+                <div class="cli-kpi-card">
+                    <div class="cli-kpi-head">
+                        <span class="cli-kpi-label">Supervisiones realizadas</span>
+                        <span class="cli-kpi-ico is-indigo"><i class="fas fa-clipboard-check"></i></span>
+                    </div>
+                    <div class="cli-kpi-value" id="kpiSupervisiones">0</div>
+                    <div class="cli-kpi-sub" id="kpiSupervisionesSub">Con reporte PDF disponible</div>
+                </div>
+
+                <div class="cli-kpi-card">
+                    <div class="cli-kpi-head">
+                        <span class="cli-kpi-label">Hallazgos activos</span>
+                        <span class="cli-kpi-ico is-amber"><i class="fas fa-triangle-exclamation"></i></span>
+                    </div>
+                    <div class="cli-kpi-value" id="kpiHallazgosActivos">0</div>
+                    <div class="cli-kpi-sub" id="kpiHallazgosActivosSub">Abiertos o en proceso</div>
+                </div>
+
+                <div class="cli-kpi-card">
+                    <div class="cli-kpi-head">
+                        <span class="cli-kpi-label">Hallazgos cerrados</span>
+                        <span class="cli-kpi-ico is-green"><i class="fas fa-circle-check"></i></span>
+                    </div>
+                    <div class="cli-kpi-value" id="kpiHallazgosCerrados">0</div>
+                    <div class="cli-kpi-sub" id="kpiTiempoCierreSub">Tiempo prom. de cierre: —</div>
+                </div>
+            </div>
+
+            <!-- Pestañas de contenido -->
+            <div class="cli-tabs-bar" role="tablist">
+                <button type="button" class="cli-tab-btn active" role="tab" aria-selected="true" data-cli-tab="supervisiones">
+                    <i class="fas fa-file-lines"></i>
+                    <span>Reportes de Supervisión</span>
+                    <span class="cli-tab-count" id="cntTabSupervisiones">0</span>
+                </button>
+                <button type="button" class="cli-tab-btn" role="tab" aria-selected="false" data-cli-tab="hallazgos">
+                    <i class="fas fa-list-check"></i>
+                    <span>Seguimiento de Hallazgos</span>
+                    <span class="cli-tab-count" id="cntTabHallazgos">0</span>
+                </button>
+            </div>
+
+            <!-- TAB 1: SUPERVISIONES -->
+            <div id="cliPanelSupervisiones" class="cli-panel active" role="tabpanel">
+                <div class="cli-table-card">
+                    <div class="cli-table-wrap">
+                        <table class="cli-table">
+                            <thead>
+                                <tr>
+                                    <th>Fecha y hora</th>
+                                    <th>Sitio / Ubicación</th>
+                                    <th>Supervisor</th>
+                                    <th class="text-center">Cumplimiento</th>
+                                    <th class="text-center">Verificación</th>
+                                    <th class="text-center">Hallazgos</th>
+                                    <th class="text-end">Reporte</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cliTablaSupervisiones">
+                                <tr>
+                                    <td colspan="7" class="cli-empty-cell">Cargando reportes...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="cliListaSupervisionesMovil" class="cli-mobile-list"></div>
+                </div>
+            </div>
+
+            <!-- TAB 2: HALLAZGOS -->
+            <div id="cliPanelHallazgos" class="cli-panel" role="tabpanel">
+                <div class="cli-hal-toolbar">
+                    <div class="cli-seg-group" role="group" aria-label="Filtrar por estado">
+                        <button type="button" class="cli-seg-btn active" data-hal-estado="TODOS">Todos</button>
+                        <button type="button" class="cli-seg-btn" data-hal-estado="Abierto">Abiertos</button>
+                        <button type="button" class="cli-seg-btn" data-hal-estado="En Proceso">En Proceso</button>
+                        <button type="button" class="cli-seg-btn" data-hal-estado="Cerrado">Cerrados</button>
+                    </div>
+                    <div class="cli-hal-summary" id="cliHalSummaryTxt">0 hallazgos</div>
+                </div>
+
+                <div id="cliListaHallazgos" class="cli-hal-grid">
+                    <div class="cli-empty-card">Cargando hallazgos...</div>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- ==================== MODAL VISOR PDF (SOLO BOTÓN X SUPERIOR) ==================== -->
+    <div class="cli-modal-backdrop" id="cliPdfBackdrop"></div>
+    <div class="cli-modal-wrap is-fullscreen" id="cliPdfModal" role="dialog" aria-modal="true" aria-labelledby="cliPdfTitle">
+        <div class="cli-modal-dialog is-pdf">
+            <div class="cli-modal-head">
+                <div class="cli-modal-head-info">
+                    <h3 id="cliPdfTitle">Reporte de Supervisión</h3>
+                    <p id="cliPdfSub">Documento oficial</p>
+                </div>
+                <div class="cli-modal-head-actions">
+                    <button type="button" class="cli-modal-close" id="btnCliPdfClose" aria-label="Cerrar">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="cli-pdf-body">
+                <iframe id="cliPdfFrame" title="Visor de reporte PDF" loading="lazy" referrerpolicy="no-referrer"></iframe>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL LIGHTBOX EVIDENCIA FOTOGRÁFICA ==================== -->
+    <div class="cli-modal-backdrop" id="cliImgBackdrop"></div>
+    <div class="cli-modal-wrap" id="cliImgModal" role="dialog" aria-modal="true" aria-labelledby="cliImgTitle">
+        <div class="cli-modal-dialog is-img">
+            <div class="cli-modal-head">
+                <div class="cli-modal-head-info">
+                    <h3 id="cliImgTitle">Evidencia fotográfica</h3>
+                    <p id="cliImgSub"></p>
+                </div>
+                <div class="cli-modal-head-actions">
+                    <button type="button" class="cli-modal-close" id="btnCliImgClose" aria-label="Cerrar">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="cli-img-body">
+                <img id="cliImgPreview" src="" alt="Evidencia fotográfica" referrerpolicy="no-referrer">
+            </div>
+        </div>
+    </div>
+
+    <script src="js/portal-clientes.js?v=3.5.9"></script>
+</body>
+</html>

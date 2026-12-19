@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#1e293b';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="../../Imágenes/Icono.png">
+    <link rel="icon" href="../../Imágenes/Icono.png" type="image/png">
+    <title>Registrar Colaborador</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="../../js/pibrisa-core.js"></script>
+</head>
+<body class="subpage-body">
+    <div class="container-fluid">
+        <div id="bloque-registrar-colaborador">
+            <div class="alert alert-info d-flex align-items-center justify-content-between py-2 mb-3">
+                <span class="small mb-0">
+                    <i class="fas fa-database me-2"></i>Los registros se guardan localmente y quedarán pendientes de sincronizar en la pantalla principal.
+                </span>
+            </div>
+
+            <form id="form-registrar-colaborador">
+                <div id="contenedor-formularios-colaborador"></div>
+
+                <div class="form-actions">
+                    <button type="button" class="btn btn-success" id="btn-agregar-colaborador">
+                        <i class="fas fa-plus me-2"></i>Agregar
+                    </button>
+                    <button type="button" class="btn btn-primary" id="btn-registrar-colaborador">
+                        <i class="fas fa-save me-2"></i>Guardar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="overlay">
+        <div class="spinner"></div>
+        <div id="loadingMessage"><h4>Por favor espera un momento...</h4><p></p></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="../js/perfiles.js"></script>
+    <script src="../js/config.js"></script>
+    <script src="../js/db.js"></script>
+    <script>
+        let colaboradoresActivos = [];
+
+        $(document).ready(async function() {
+            aplicarEstadoAdmin();
+            await cargarActivosLocales();
+            agregarFormularioColaborador();
+
+            $('#btn-agregar-colaborador').on('click', function() {
+                if (!isAdminMode()) return;
+                agregarFormularioColaborador();
+            });
+            $('#btn-registrar-colaborador').on('click', function() {
+                if (!isAdminMode()) return;
+                registrarColaboradorOffline();
+            });
+
+            $(document).on('click', '.btn-quitar-item-colaborador', function() {
+                if (!isAdminMode()) return;
+                $(this).closest('.formulario-item').remove();
+            });
+
+            $(document).on('input', '.nombre-completo, .contacto-emergencia', function() {
+                this.value = this.value.toUpperCase();
+                validarCampo(this);
+            });
+
+            $(document).on('input', '.identidad', function() {
+                formatearIdentidad(this);
+            });
+
+            $(document).on('input', '.movil, .movil-emergencia', function() {
+                formatearTelefono(this);
+            });
+
+            $(document).on('change input', 'input[required]:not(.identidad):not(.nombre-completo), select[required]', function() {
+                validarCampo(this);
+            });
+
+            $(document).on('change input', '.fecha-inicio, .duracion-contrato', function() {
+                actualizarVistaPreviaVencimiento($(this).closest('.formulario-item'));
+            });
+
+            if (syncChannel) {
+                syncChannel.onmessage = () => {
+                    aplicarEstadoAdmin();
+                    cargarActivosLocales();
+                };
+            }
+        });
+
+        function aplicarEstadoAdmin() {
+            const admin = isAdminMode();
+            $('#bloque-registrar-colaborador').toggle(admin);
+            $('#alerta-solo-admin').toggle(!admin);
+        }
+
+        async function cargarActivosLocales() {
+            const datos = await PB_DB.obtenerDatosPrincipales();
+            colaboradoresActivos = datos.activos || [];
+        }
+
+        function actualizarVistaPreviaVencimiento($item) {
+            const fechaInicio = $item.find('.fecha-inicio').val();
+            const duracion = $item.find('.duracion-contrato').val();
+            const $preview = $item.find('.preview-vencimiento');
+            const fechaVenc = calcularFechaVencimientoContrato(fechaInicio, duracion);
+            if (fechaVenc) {
+                const yyyy = fechaVenc.getFullYear();
+                const mm = String(fechaVenc.getMonth() + 1).padStart(2, '0');
+                const dd = String(fechaVenc.getDate()).padStart(2, '0');
+                $preview.html(`<i class="fas fa-calendar-check me-1"></i>Vence: ${formatearFecha(`${yyyy}-${mm}-${dd}`)}`);
+            } else {
+                $preview.text('');
+            }
+        }
+
+        function agregarFormularioColaborador() {
+            const todayStr = getHoyStr();
+            const esPrimero = $('#contenedor-formularios-colaborador .formulario-item').length === 0;
+            const btnQuitar = esPrimero ? '' : '<button type="button" class="btn btn-danger btn-quitar-item btn-quitar-item-colaborador" title="Quitar registro"><i class="fas fa-times"></i></button>';
+
+            const html = `
+                <div class="formulario-item">
+                    ${btnQuitar}
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Fecha de Inicio</label>
+                            <input type="date" class="form-control fecha-inicio" value="${todayStr}" required>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Tiempo de Contrato</label>
+                            <select class="form-select duracion-contrato" required>
+                                <option value="6 meses" selected>6 meses</option>
+                                <option value="1 año">1 año</option>
+                            </select>
+                            <div class="form-text text-primary fw-semibold preview-vencimiento"></div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Nombre Completo</label>
+                            <input type="text" class="form-control nombre-completo" style="text-transform: uppercase;" required>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Identidad</label>
+                            <input type="text" class="form-control identidad" placeholder="0000-0000-00000" pattern="\\d{4}-\\d{4}-\\d{5}" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Fecha de Nacimiento (Opcional)</label>
+                            <input type="date" class="form-control fecha-nacimiento">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Sexo</label>
+                            <select class="form-select sexo" required>
+                                <option value="">Seleccionar...</option>
+                                <option value="Masculino">Masculino</option>
+                                <option value="Femenino">Femenino</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="pb-evidencia-bloque pb-evidencia-compact" data-single="true" data-label-add="Adjuntar" data-label-change="Cambiar">
+                                <div class="pb-evidencia-header">
+                                    <div class="pb-evidencia-header-info">
+                                        <span class="pb-evidencia-titulo"><i class="fas fa-camera"></i> Foto (opcional)</span>
+                                        <span class="pb-evidencia-contador">0</span>
+                                    </div>
+                                    <div class="pb-evidencia-header-actions">
+                                        <button type="button" class="pb-evidencia-btn-add">
+                                            <i class="fas fa-plus"></i>
+                                            <span>Adjuntar</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="pb-evidencia-dropzone">
+                                    <i class="fas fa-cloud-upload-alt"></i>
+                                    <div class="pb-dz-titulo">Arrastra la foto o haz clic</div>
+                                    <div class="pb-dz-subtitulo">JPG, PNG · Máx 5MB</div>
+                                </div>
+                                <input type="file" class="foto-colaborador" accept="image/*" onchange="mostrarVistaPrevia(this)" capture="environment" style="display: none;">
+                                <div class="vista-previa-container pb-evidencia-grid"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col-12">
+                            <h6 class="text-muted mb-3"><i class="fas fa-phone-alt me-2"></i>Datos de Contacto (Opcional)</h6>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Móvil</label>
+                            <input type="tel" class="form-control movil" placeholder="0000-0000" pattern="\\d{4}-\\d{4}" maxlength="9">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Contacto de Emergencia</label>
+                            <input type="text" class="form-control contacto-emergencia" placeholder="Nombre completo" style="text-transform: uppercase;">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Móvil de Emergencia</label>
+                            <input type="tel" class="form-control movil-emergencia" placeholder="0000-0000" pattern="\\d{4}-\\d{4}" maxlength="9">
+                        </div>
+                    </div>
+                </div>`;
+            const $nuevo = $(html);
+            $('#contenedor-formularios-colaborador').append($nuevo);
+            const bloqueFoto = $nuevo.find('.pb-evidencia-bloque')[0];
+            const inputFoto = $nuevo.find('.foto-colaborador')[0];
+            if (bloqueFoto && inputFoto && window.PibrisaUI && typeof window.PibrisaUI.bindEvidenceDropzone === 'function') {
+                window.PibrisaUI.bindEvidenceDropzone(
+                    bloqueFoto,
+                    (files) => {
+                        const file = Array.from(files).find(f => f.type && f.type.startsWith('image/'));
+                        if (!file) return;
+                        try {
+                            const dt = new DataTransfer();
+                            dt.items.add(file);
+                            inputFoto.files = dt.files;
+                        } catch (_) {}
+                        mostrarVistaPrevia(inputFoto);
+                    },
+                    () => inputFoto.click()
+                );
+            }
+            actualizarVistaPreviaVencimiento($nuevo);
+        }
+
+        function mostrarVistaPrevia(input) {
+            const bloque = $(input).closest('.pb-evidencia-bloque')[0];
+            const container = $(bloque || $(input).closest('.row')).find('.vista-previa-container').empty();
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    const src = e.target.result;
+                    const $thumb = $('<div class="pb-evidencia-thumb"></div>');
+                    const $img = $('<img loading="lazy" decoding="async" alt="Foto del colaborador">').attr('src', src);
+                    $img.on('click', () => {
+                        if (window.PibrisaUI && typeof window.PibrisaUI.openPhotoViewer === 'function') {
+                            window.PibrisaUI.openPhotoViewer([src], 0, 'Foto del Colaborador', { icon: 'fas fa-user', normalize: false });
+                        }
+                    });
+                    const $btn = $('<button type="button" class="pb-thumb-remove" title="Quitar foto"><i class="fas fa-times"></i></button>');
+                    $btn.on('click', (ev) => {
+                        ev.stopPropagation();
+                        quitarVistaPrevia($btn[0]);
+                    });
+                    $thumb.append($img, $btn);
+                    container.append($thumb);
+                    if (bloque && window.PibrisaUI) window.PibrisaUI.syncEvidenceBlock(bloque, 1);
+                };
+                reader.readAsDataURL(input.files[0]);
+            } else if (bloque && window.PibrisaUI) {
+                window.PibrisaUI.syncEvidenceBlock(bloque, 0);
+            }
+        }
+
+        function quitarVistaPrevia(btn) {
+            const bloque = $(btn).closest('.pb-evidencia-bloque')[0];
+            const $scope = $(bloque || $(btn).closest('.row'));
+            $scope.find('.vista-previa-container').empty();
+            $scope.find('.foto-colaborador').val('');
+            if (bloque && window.PibrisaUI) window.PibrisaUI.syncEvidenceBlock(bloque, 0);
+        }
+
+        async function registrarColaboradorOffline() {
+            if (!isAdminMode()) {
+                Swal.fire('Acceso restringido', 'Active el Modo Administrador para registrar colaboradores.', 'warning');
+                return;
+            }
+
+            await cargarActivosLocales();
+
+            const colaboradoresParaRegistrar = [];
+            let esValido = true;
+            const identidadRegex = /^\d{4}-\d{4}-\d{5}$/;
+            const identidadesEnLote = new Set();
+            const dupsLote = new Set();
+            const dupsActivos = [];
+
+            $('#contenedor-formularios-colaborador .formulario-item').each(function(index) {
+                const item = $(this);
+                let itemValido = true;
+
+                item.find('input[required], select[required]').each(function() {
+                    validarCampo(this);
+                    if ($(this).hasClass('is-invalid')) itemValido = false;
+                });
+
+                item.find('.movil, .movil-emergencia').each(function() {
+                    validarCampoTelefono(this);
+                    if ($(this).hasClass('is-invalid')) itemValido = false;
+                });
+
+                const fechaInicio = item.find('.fecha-inicio').val();
+                const duracionContrato = normalizarDuracionContrato(item.find('.duracion-contrato').val());
+                const nombre = item.find('.nombre-completo').val().trim().toUpperCase();
+                const identidad = item.find('.identidad').val().trim();
+                const fechaNacimiento = item.find('.fecha-nacimiento').val() || '';
+                const sexo = item.find('.sexo').val();
+                const fotoInput = item.find('.foto-colaborador')[0];
+                const movil = item.find('.movil').val().trim();
+                const contactoEmergencia = item.find('.contacto-emergencia').val().trim().toUpperCase();
+                const movilEmergencia = item.find('.movil-emergencia').val().trim();
+
+                if (itemValido) {
+                    if (!identidadRegex.test(identidad)) {
+                        item.find('.identidad').addClass('is-invalid').removeClass('is-valid');
+                        itemValido = false;
+                    } else {
+                        if (colaboradoresActivos.some(col => col.identidad === identidad)) {
+                            dupsActivos.push({ identidad, nombre, numeroItem: index + 1 });
+                            item.find('.identidad').addClass('is-invalid').removeClass('is-valid');
+                            itemValido = false;
+                        }
+                        if (identidadesEnLote.has(identidad)) {
+                            dupsLote.add(identidad);
+                            item.find('.identidad').addClass('is-invalid').removeClass('is-valid');
+                            itemValido = false;
+                        } else {
+                            identidadesEnLote.add(identidad);
+                        }
+                    }
+                }
+
+                if (!itemValido) esValido = false;
+                else {
+                    colaboradoresParaRegistrar.push({
+                        fechaInicio, duracionContrato, nombre, identidad, fechaNacimiento, sexo,
+                        fotoFile: fotoInput.files[0] || null,
+                        movil, contactoEmergencia, movilEmergencia
+                    });
+                }
+            });
+
+            if (!esValido) {
+                let msg = '';
+                if (dupsActivos.length > 0) {
+                    msg += '<strong>Identidades ya activas:</strong><ul>' + dupsActivos.map(d => `<li>#${d.numeroItem}: ${d.identidad} (${d.nombre})</li>`).join('') + '</ul>';
+                }
+                if (dupsLote.size > 0) {
+                    msg += '<strong>Duplicadas en el formulario:</strong><ul>' + [...dupsLote].map(id => `<li>${id}</li>`).join('') + '</ul>';
+                }
+                Swal.fire(msg ? 'Error de Duplicados' : 'Formulario Incompleto', msg || 'Revise los campos marcados en rojo.', msg ? 'error' : 'warning');
+                return;
+            }
+
+            if (colaboradoresParaRegistrar.length === 0) return;
+
+            const conf = await Swal.fire({
+                title: '¿Guardar registro?',
+                html: `Se guardarán <strong>${colaboradoresParaRegistrar.length}</strong> colaborador(es) pendientes de sincronizar.`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, guardar',
+                cancelButtonText: 'Cancelar'
+            });
+
+            if (!conf.isConfirmed) return;
+
+            $('#overlay').css('display', 'flex');
+            try {
+                const sinFoto = [];
+                const fotosParaSubir = [];
+                const nuevosParaCache = [];
+
+                const autor = (typeof obtenerUsuarioActualSup === 'function') ? obtenerUsuarioActualSup() : { nombre: 'Usuario', foto: '' };
+                const ahoraIso = new Date().toISOString();
+                for (const col of colaboradoresParaRegistrar) {
+                    const { fotoFile, ...datosLimpios } = col;
+                    sinFoto.push(datosLimpios);
+
+                    let dataUrl = '';
+                    if (fotoFile) {
+                        const base64 = await archivoABase64(fotoFile);
+                        dataUrl = `data:${fotoFile.type || 'image/jpeg'};base64,${base64}`;
+                        fotosParaSubir.push({
+                            colaborador: JSON.stringify(datosLimpios),
+                            archivoBase64: base64,
+                            esEdicion: false
+                        });
+                    }
+
+                    nuevosParaCache.push({
+                        ...datosLimpios,
+                        fotoUrl: dataUrl,
+                        modificadoPor: autor.nombre || '',
+                        modificadoPorFoto: autor.foto || '',
+                        modificadoEn: ahoraIso,
+                        _pendienteSync: true
+                    });
+                }
+
+                await PB_DB.agregarPendiente({
+                    titulo: `Registrar ${sinFoto.length} Colaborador(es)`,
+                    detalle: sinFoto.map(c => `${c.nombre} (${c.duracionContrato})`).join(', '),
+                    destino: 'principal',
+                    accion: 'registrar_colaboradores_masivo',
+                    payload: { datos: JSON.stringify(sinFoto) },
+                    fotos: fotosParaSubir
+                });
+
+                await PB_DB.actualizarDatosPrincipales(datos => {
+                    datos.activos = [...(datos.activos || []), ...nuevosParaCache];
+                    datos.ingresos = [...(datos.ingresos || []), ...nuevosParaCache];
+                    const fechasInicio = nuevosParaCache.map(c => c.fechaInicio).filter(Boolean).sort();
+                    if (fechasInicio.length > 0 && typeof rectificarAsistenciaEnCache === 'function') {
+                        const minFecha = fechasInicio[0];
+                        const fechasExistentes = (datos.asistencia || []).map(a => a.fecha).filter(f => f && f >= minFecha);
+                        if (fechasExistentes.length > 0) rectificarAsistenciaEnCache(datos, fechasExistentes);
+                    }
+                    return datos;
+                });
+
+                $('#overlay').hide();
+                await Swal.fire({
+                    icon: 'success',
+                    title: 'Guardado',
+                    text: 'Colaboradores guardados localmente. Sincroniza desde la pantalla principal cuando estés listo.',
+                    timer: 2200
+                });
+
+                $('#contenedor-formularios-colaborador').empty();
+                agregarFormularioColaborador();
+                await cargarActivosLocales();
+            } catch (err) {
+                $('#overlay').hide();
+                Swal.fire('Error', err.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

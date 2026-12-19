@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#0f172a';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://script.google.com" crossorigin>
+    <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="Imágenes/Icono.png">
+    <link rel="icon" href="Imágenes/Icono.png" type="image/png">
+    <link rel="manifest" href="manifest.json">
+    <script src="js/auth-config.js"></script>
+    <script src="js/pibrisa-core.js"></script>
+    <title>Dashboard Supervisiones - Proyectos</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
+
+    <link rel="stylesheet" href="css/datos-supervisiones.css?v=3.6.13">
+    <link rel="stylesheet" href="css/supervision-theme.css?v=3.6.13">
+    <script src="js/endpoints.js"></script>
+    <script src="js/supervision-catalogos.js?v=3.6.13"></script>
+    <script src="js/supervision-firebase.js?v=3.6.13"></script>
+    <script src="js/supervision-auth.js?v=3.6.13"></script>
+</head>
+<body>
+
+    <div id="overlay">
+        <div class="spinner"></div>
+        <div id="loadingMessage">
+            <h4>Por favor espera un momento...</h4>
+            <p></p>
+        </div>
+    </div>
+
+    <!-- Modal visor PDF (Bootstrap) -->
+    <div class="modal fade" id="modalPDF" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-fullscreen">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title text-secondary" id="modalPdfTitle"><i class="fas fa-file-pdf me-2"></i>Visualizador de Reporte de Supervisión</h5>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-success" id="btnDescargarPdfModal" style="display:none;">
+                            <i class="fas fa-download me-1"></i>Descargar PDF
+                        </button>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                </div>
+                <div class="modal-body modal-pdf-body" id="pdfModalBody"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Papelera (Bootstrap) -->
+    <div class="modal fade" id="modalPapelera" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content papelera-modal-content">
+                <div class="modal-header papelera-modal-header">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="papelera-header-icon">
+                            <i class="fas fa-trash-restore"></i>
+                        </div>
+                        <div>
+                            <h5 class="modal-title mb-0 fw-bold">Papelera de Reciclaje</h5>
+                            <div class="papelera-header-sub">
+                                <span id="papeleraProyectoNombre">General (0)</span> · Restaura o elimina elementos de forma individual o en lote
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body papelera-modal-body">
+                    <div class="mb-3">
+                        <div class="papelera-tabs" role="tablist" aria-label="Tipo de elementos en papelera">
+                            <button type="button" class="papelera-tab-btn active" id="tabPapeleraReportes" role="tab" aria-selected="true" onclick="cambiarTabPapelera('reportes')">
+                                <i class="fas fa-file-alt"></i>Reportes
+                                <span class="papelera-tab-count" id="papeleraCountReportes">0</span>
+                            </button>
+                            <button type="button" class="papelera-tab-btn" id="tabPapeleraHallazgos" role="tab" aria-selected="false" onclick="cambiarTabPapelera('hallazgos')">
+                                <i class="fas fa-exclamation-triangle"></i>Hallazgos
+                                <span class="papelera-tab-count" id="papeleraCountHallazgos">0</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="papelera-toolbar mb-3">
+                        <div class="papelera-search-wrap">
+                            <i class="fas fa-search"></i>
+                            <input type="text" id="papeleraBuscar" class="form-control form-control-sm" placeholder="Buscar por fecha, supervisor, ubicación..." oninput="filtrarPapeleraLocal()">
+                        </div>
+                        <div class="papelera-filter-wrap">
+                            <select id="papeleraFiltroProyecto" class="form-select form-select-sm" onchange="filtrarPapeleraLocal()" aria-label="Filtrar papelera por proyecto">
+                                <option value="TODOS">Todos los proyectos</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="batch-action-bar papelera-batch-bar mb-3" id="papeleraBatchBar" style="display: none;">
+                        <div class="batch-action-info">
+                            <span class="batch-count-badge" id="papeleraBatchCount">0</span>
+                            <span class="batch-count-label" id="papeleraBatchLabel">reporte(s) seleccionado(s)</span>
+                        </div>
+                        <div class="batch-action-btns">
+                            <button type="button" class="btn btn-sm btn-success fw-semibold" onclick="restaurarSeleccionadosPapelera()">
+                                <i class="fas fa-undo me-1"></i>Restaurar seleccionados
+                            </button>
+                            <button type="button" class="btn btn-sm btn-danger fw-semibold" onclick="eliminarSeleccionadosPapelera()">
+                                <i class="fas fa-trash-alt me-1"></i>Eliminar definitivamente
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="limpiarSeleccionPapelera()">
+                                Deseleccionar
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive papelera-table-wrap" id="papeleraReportesWrap">
+                        <table class="table table-hover align-middle mb-0 papelera-table">
+                            <thead>
+                                <tr>
+                                    <th class="text-center" style="width: 42px;">
+                                        <input type="checkbox" class="form-check-input" id="chkPapeleraTodos" title="Seleccionar todos los visibles" onchange="toggleSeleccionTodosPapelera(this.checked)">
+                                    </th>
+                                    <th style="width: 105px;">Fecha</th>
+                                    <th>Proyecto / Ubicación</th>
+                                    <th>Supervisor</th>
+                                    <th>Eliminado</th>
+                                    <th class="text-center" style="width: 140px;">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="papeleraCuerpo"></tbody>
+                        </table>
+                        <div id="papeleraVacia" class="papelera-empty-state" style="display:none;">
+                            <div class="papelera-empty-icon"><i class="fas fa-inbox"></i></div>
+                            <div class="fw-semibold mb-1">La papelera está vacía</div>
+                            <div class="small text-muted">No hay reportes eliminados que coincidan con el filtro actual.</div>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive papelera-table-wrap" id="papeleraHallazgosWrap" style="display: none;">
+                        <table class="table table-hover align-middle mb-0 papelera-table">
+                            <thead>
+                                <tr>
+                                    <th class="text-center" style="width: 42px;">
+                                        <input type="checkbox" class="form-check-input" id="chkPapeleraHallazgosTodos" title="Seleccionar todos los hallazgos visibles" onchange="toggleSeleccionTodosPapeleraHallazgos(this.checked)">
+                                    </th>
+                                    <th style="width: 120px;">Ticket</th>
+                                    <th style="width: 210px;">Proyecto / Ubicación</th>
+                                    <th>Hallazgo</th>
+                                    <th style="width: 150px;">Eliminado</th>
+                                    <th class="text-center" style="width: 140px;">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="papeleraHallazgosCuerpo"></tbody>
+                        </table>
+                        <div id="papeleraHallazgosVacia" class="papelera-empty-state" style="display:none;">
+                            <div class="papelera-empty-icon"><i class="fas fa-inbox"></i></div>
+                            <div class="fw-semibold mb-1">Sin hallazgos en papelera</div>
+                            <div class="small text-muted">No hay hallazgos eliminados que coincidan con el filtro actual.</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer papelera-modal-footer">
+                    <div class="small text-muted me-auto" id="papeleraFooterInfo">
+                        <i class="fas fa-shield-alt me-1"></i>Los elementos eliminados definitivamente no se pueden recuperar.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- HEADER -->
+    <header class="sup-topbar">
+        <div class="sup-topbar-inner">
+            <div class="sup-brand">
+                <div class="sup-brand-mark">
+                    <img src="Imágenes/Icono.png" alt="Pisos Brillantes">
+                </div>
+                <div class="sup-brand-text">
+                    <div class="sup-brand-title">Revisión de Supervisiones</div>
+                    <div class="sup-brand-sub">Pisos Brillantes</div>
+                </div>
+            </div>
+            <div class="sup-topbar-actions">
+                <button class="header-btn" id="btnImportarSheets" onclick="abrirImportarDesdeSheets()" title="Sincronizar faltantes (PDFs, ubicaciones y fotos) desde Sheets" style="display: none;">
+                    <i class="fas fa-cloud-download-alt"></i>
+                </button>
+                <button class="header-btn" id="btnVerPapelera" onclick="abrirPapelera()" title="Papelera de reciclaje" style="display: none;">
+                    <i class="fas fa-trash-restore"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="container-custom">
+        
+        <div class="card-custom rev-filter-card">
+            <div class="rev-filter-bar">
+                <div class="rev-filter-field rev-filter-field--project">
+                    <label class="rev-filter-label" for="filtroProyecto">Proyecto</label>
+                    <select id="filtroProyecto" class="form-select rev-filter-select">
+                        <option value="TODOS">Todos los proyectos</option>
+                    </select>
+                </div>
+                <div class="rev-filter-field rev-filter-field--supervisor" id="wrapFiltroSupervisor" style="display: none;">
+                    <label class="rev-filter-label" for="filtroSupervisor">Supervisor</label>
+                    <select id="filtroSupervisor" class="form-select rev-filter-select">
+                        <option value="TODOS">Todos los supervisores</option>
+                    </select>
+                </div>
+                <div class="rev-filter-period">
+                    <div class="rev-filter-field rev-filter-field--month">
+                        <label class="rev-filter-label" for="filtroMes">Mes</label>
+                        <select id="filtroMes" class="form-select rev-filter-select"></select>
+                    </div>
+                    <div class="rev-filter-field rev-filter-field--year">
+                        <label class="rev-filter-label" for="filtroAnio">Año</label>
+                        <select id="filtroAnio" class="form-select rev-filter-select"></select>
+                    </div>
+                </div>
+                <div class="rev-filter-action">
+                    <button type="button" class="btn-custom rev-filter-btn" id="btnConsultarDatos" onclick="consultarDatos(true)">
+                        <i class="fas fa-sync-alt" id="iconConsultarDatos"></i>
+                        <span>Actualizar</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="dashboardContent" style="display: none;">
+
+            <!-- KPI EJECUTIVOS -->
+            <div class="kpi-strip mb-4" id="kpiStrip">
+                <div class="kpi-tile">
+                    <div class="kpi-label">Porcentaje de Cumplimiento</div>
+                    <div class="kpi-value" id="kpiPuntaje">—</div>
+                    <div class="kpi-sub" id="kpiPuntajeSub">Meta operativa ≥ 90%</div>
+                </div>
+                <div class="kpi-tile">
+                    <div class="kpi-label">Supervisiones del Mes</div>
+                    <div class="kpi-value" id="kpiTotalSup">0</div>
+                    <div class="kpi-sub" id="kpiTotalSupSub">Periodo seleccionado</div>
+                </div>
+                <div class="kpi-tile">
+                    <div class="kpi-label">Hallazgos Activos</div>
+                    <div class="kpi-value" id="kpiHallazgosAbiertos">0</div>
+                    <div class="kpi-sub" id="kpiHallazgosVencidos">Sin hallazgos vencidos</div>
+                </div>
+                <div class="kpi-tile">
+                    <div class="kpi-label">Tiempo Prom. de Cierre</div>
+                    <div class="kpi-value" id="kpiSlaCierre">—</div>
+                    <div class="kpi-sub" id="kpiSlaCierreSub">0 cerrados</div>
+                </div>
+            </div>
+
+            <!-- NAVEGACIÓN DE SECCIONES -->
+            <div class="workspace-nav-bar mb-4">
+                <div class="segmented-tabs" role="tablist" aria-label="Secciones de supervisión">
+                    <button type="button" class="seg-tab active" data-tab="resumen" role="tab" aria-selected="true" onclick="cambiarTabDashboard('resumen')">
+                        <i class="fas fa-chart-bar me-2"></i>Resumen e Historial
+                    </button>
+                    <button type="button" class="seg-tab" data-tab="hallazgos" role="tab" aria-selected="false" onclick="cambiarTabDashboard('hallazgos')">
+                        <i class="fas fa-clipboard-check me-2"></i>Seguimiento de Hallazgos
+                        <span class="seg-count" id="tabCountHallazgos" style="display:none;">0</span>
+                    </button>
+                    <button type="button" class="seg-tab" data-tab="ejecutivo" role="tab" aria-selected="false" onclick="cambiarTabDashboard('ejecutivo')">
+                        <i class="fas fa-chart-pie me-2"></i>Indicadores Ejecutivos
+                    </button>
+                    <button type="button" class="seg-tab" id="tabBtnMapa" data-tab="mapa" role="tab" aria-selected="false" style="display: none;" onclick="cambiarTabDashboard('mapa')">
+                        <i class="fas fa-map-marked-alt me-2"></i>Mapa y Tiempos
+                    </button>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 1: RESUMEN E HISTORIAL ==================== -->
+            <div id="panel-resumen" class="workspace-panel active">
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4 chart-col">
+                        <div class="card-custom">
+                            <div class="chart-box"><canvas id="chartMensual"></canvas></div>
+                            <div class="text-center mt-2">
+                                <small class="text-muted"><i class="fas fa-info-circle me-1"></i>Supervisiones por día</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4 chart-col">
+                        <div class="card-custom">
+                            <div class="chart-box"><canvas id="chartAnual"></canvas></div>
+                            <div class="text-center mt-2">
+                                <small class="text-muted" id="pieTendenciaAnual">
+                                    <i class="fas fa-info-circle me-1"></i>Mes seleccionado ·
+                                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline text-decoration-none fw-semibold" id="btnCargarTendenciaAnual" onclick="cargarTendenciaAnualBajoDemanda()">Cargar año completo</button>
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4 chart-col" id="seccionUbicaciones" style="display: none;">
+                        <div class="card-custom">
+                            <div class="chart-box"><canvas id="chartUbicaciones"></canvas></div>
+                            <div class="text-center mt-2">
+                                <small class="text-muted" id="tituloGraficoUbicacion"><i class="fas fa-info-circle me-1"></i>Supervisiones por ubicación</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RESUMEN CONSOLIDADO POR SUPERVISOR (SOLO ADMINISTRADOR) -->
+                <div class="row mb-4" id="seccionResumenSupervisores" style="display: none;">
+                    <div class="col-12">
+                        <div class="card-custom">
+                            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 border-bottom pb-2 gap-2">
+                                <h5 class="text-secondary mb-0"><i class="fas fa-users me-2"></i>Desempeño por Supervisor</h5>
+                                <small class="text-muted">Haz clic en un supervisor para filtrar el tablero</small>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Supervisor</th>
+                                            <th class="text-center" style="width: 130px;">Supervisiones</th>
+                                            <th class="text-center" style="width: 185px;">Porcentaje de Cumplimiento</th>
+                                            <th class="text-center" style="width: 140px;">Hallazgos Activos</th>
+                                            <th class="text-center" style="width: 110px;">Cerrados</th>
+                                            <th class="text-center" style="width: 130px;">Prom. Cierre</th>
+                                            <th class="text-center" style="width: 105px;">Detalle</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tablaResumenSupervisores"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-12">
+                        <div class="card-custom">
+                            <div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-3 border-bottom pb-2 gap-2">
+                                <h5 class="text-secondary mb-0"><i class="fas fa-list me-2"></i>Historial de Supervisiones</h5>
+                                <div class="input-group" style="max-width: 400px; width: 100%;">
+                                    <span class="input-group-text bg-light border-end-0">
+                                        <i class="fas fa-filter text-muted"></i>
+                                    </span>
+                                    <input type="text" id="filtroTabla" class="form-control border-start-0" placeholder="Buscar proyecto, supervisor, ubicación...">
+                                </div>
+                            </div>
+
+                            <div class="batch-action-bar historial-batch-bar mb-3" id="historialBatchBar" style="display: none;">
+                                <div class="batch-action-info">
+                                    <span class="batch-count-badge" id="historialBatchCount">0</span>
+                                    <span class="batch-count-label">reporte(s) seleccionado(s)</span>
+                                </div>
+                                <div class="batch-action-btns">
+                                    <button type="button" class="btn btn-sm btn-danger fw-semibold" onclick="confirmarEliminarSeleccionadosHistorial()">
+                                        <i class="fas fa-trash-alt me-1"></i>Mover a papelera
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="limpiarSeleccionHistorial()">
+                                        Limpiar selección
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="table-responsive" style="max-height: 500px; overflow-y: auto;">
+                                <table class="table table-hover align-middle">
+                                    <thead>
+                                        <tr>
+                                            <th id="thHistorialSelect" class="text-center col-select-admin" style="width: 42px; display: none;">
+                                                <input type="checkbox" class="form-check-input" id="chkHistorialTodos" title="Seleccionar todos los visibles" onchange="toggleSeleccionTodosHistorial(this.checked)">
+                                            </th>
+                                            <th style="width: 100px;">Fecha</th>
+                                            <th>Supervisor</th>
+                                            <th>Proyecto / Ubicación</th>
+                                            <th>Sub Ubicación</th>
+                                            <th class="text-center" style="width: 95px;">Puntaje</th>
+                                            <th class="text-center" style="width: 95px;">Hallazgos</th>
+                                            <th class="text-center" style="width: 185px;">Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tablaCuerpo"></tbody>
+                                </table>
+                                <div id="sinResultadosFiltro" class="text-center p-4 text-muted" style="display:none;">
+                                    No se encontraron resultados con ese filtro.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 2: SEGUIMIENTO DE HALLAZGOS ==================== -->
+            <div id="panel-hallazgos" class="workspace-panel" style="display: none;">
+                <div class="card-custom">
+                    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3 border-bottom pb-3">
+                        <div>
+                            <h5 class="text-secondary mb-1"><i class="fas fa-clipboard-check me-2"></i>Seguimiento de Hallazgos</h5>
+                            <div class="small text-muted" id="hallazgosAreasRecurrentes">Consulta de estado y comprobantes Antes vs. Después de los hallazgos del proyecto.</div>
+                        </div>
+                        <div class="d-flex gap-2 flex-wrap">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="cargarHallazgos(true)">
+                                <i class="fas fa-sync-alt me-1"></i>Actualizar
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- INDICADORES DE ATENCIÓN A HALLAZGOS -->
+                    <div class="hal-metrics-grid mb-3" id="halMetricsGrid">
+                        <div class="hal-metric-card">
+                            <div class="hal-metric-label"><i class="far fa-clock me-1"></i>Tiempo Prom. de Cierre</div>
+                            <div class="hal-metric-value" id="halMetPromCierre">—</div>
+                            <div class="hal-metric-sub" id="halMetPromCierreSub">Sin hallazgos cerrados</div>
+                        </div>
+                        <div class="hal-metric-card">
+                            <div class="hal-metric-label"><i class="fas fa-check-double me-1"></i>Tasa de Cierre</div>
+                            <div class="hal-metric-value" id="halMetTasaCierre">—</div>
+                            <div class="hal-metric-sub" id="halMetTasaCierreSub">0 de 0 hallazgos</div>
+                        </div>
+                        <div class="hal-metric-card">
+                            <div class="hal-metric-label"><i class="fas fa-stopwatch me-1"></i>Cumplimiento a Tiempo</div>
+                            <div class="hal-metric-value" id="halMetSlaPct">—</div>
+                            <div class="hal-metric-sub" id="halMetSlaSub">Dentro de fecha límite</div>
+                        </div>
+                        <div class="hal-metric-card">
+                            <div class="hal-metric-label"><i class="fas fa-exclamation-triangle me-1"></i>Pendientes / Vencidos</div>
+                            <div class="hal-metric-value" id="halMetPendientes">0</div>
+                            <div class="hal-metric-sub" id="halMetPendientesSub">Sin hallazgos pendientes</div>
+                        </div>
+                    </div>
+                    <div class="hal-areas-bar mb-3" id="halAreasBar" style="display:none;"></div>
+
+                    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+                        <div class="segmented-filters" role="group" aria-label="Filtrar hallazgos por estado">
+                            <button type="button" class="seg-filter active" data-estado="TODOS" onclick="filtrarHallazgosEstado('TODOS')">Todos</button>
+                            <button type="button" class="seg-filter" data-estado="Abierto" onclick="filtrarHallazgosEstado('Abierto')">Abiertos</button>
+                            <button type="button" class="seg-filter" data-estado="En Proceso" onclick="filtrarHallazgosEstado('En Proceso')">En Proceso</button>
+                            <button type="button" class="seg-filter" data-estado="Cerrado" onclick="filtrarHallazgosEstado('Cerrado')">Cerrados</button>
+                            <button type="button" class="seg-filter" data-estado="VENCIDOS" onclick="filtrarHallazgosEstado('VENCIDOS')">Vencidos</button>
+                        </div>
+                        <div class="input-group" style="max-width: 340px; width: 100%;">
+                            <span class="input-group-text bg-light border-end-0"><i class="fas fa-search text-muted"></i></span>
+                            <input type="text" id="buscarHallazgo" class="form-control border-start-0" placeholder="Ticket, área, ubicación, hallazgo...">
+                        </div>
+                    </div>
+
+                    <div class="batch-action-bar hallazgos-batch-bar mb-3" id="hallazgosBatchBar" style="display: none;">
+                        <div class="batch-action-info">
+                            <span class="batch-count-badge" id="hallazgosBatchCount">0</span>
+                            <span class="batch-count-label">hallazgo(s) seleccionado(s)</span>
+                        </div>
+                        <div class="batch-action-btns">
+                            <button type="button" class="btn btn-sm btn-danger fw-semibold" onclick="confirmarEliminarSeleccionadosHallazgos()">
+                                <i class="fas fa-trash-alt me-1"></i>Mover a papelera
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="limpiarSeleccionHallazgos()">
+                                Limpiar selección
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="hallazgosLoading" class="text-center p-4 text-muted" style="display:none;">
+                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                        Cargando hallazgos del proyecto...
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle" id="tablaHallazgos">
+                            <thead>
+                                <tr>
+                                    <th id="thHallazgosSelect" class="text-center col-select-admin" style="width: 42px; display: none;">
+                                        <input type="checkbox" class="form-check-input" id="chkHallazgosTodos" title="Seleccionar todos los visibles" onchange="toggleSeleccionTodosHallazgos(this.checked)">
+                                    </th>
+                                    <th style="width: 125px;">Ticket</th>
+                                    <th style="width: 165px;">Ubicación / Área</th>
+                                    <th>Hallazgo</th>
+                                    <th style="width: 95px;">Prioridad</th>
+                                    <th style="width: 135px;">Fecha Límite</th>
+                                    <th style="width: 120px;">Estado</th>
+                                    <th class="text-center" style="width: 185px;">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="hallazgosCuerpo"></tbody>
+                        </table>
+                        <div id="hallazgosVacio" class="text-center p-5 text-muted" style="display:none;">
+                            <i class="fas fa-check-circle fa-2x mb-2 d-block text-success opacity-75"></i>
+                            <div class="fw-semibold mb-1">No hay hallazgos en esta vista</div>
+                            <div class="small">Los puntos marcados como "No Cumple" al enviar un reporte aparecerán aquí automáticamente.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 3: INDICADORES EJECUTIVOS ==================== -->
+            <div id="panel-ejecutivo" class="workspace-panel" style="display: none;">
+                <!-- KPIs Ejecutivos -->
+                <div class="exec-kpi-grid mb-4">
+                    <div class="exec-kpi-card">
+                        <div class="exec-kpi-label"><i class="fas fa-calendar-check me-1"></i>Cumplimiento de Agenda</div>
+                        <div class="exec-kpi-value" id="execKpiCumplimiento">—</div>
+                        <div class="exec-kpi-sub" id="execKpiCumplimientoSub">Programadas vs. realizadas del mes</div>
+                    </div>
+                    <div class="exec-kpi-card">
+                        <div class="exec-kpi-label"><i class="far fa-clock me-1"></i>Tiempo Prom. de Cierre</div>
+                        <div class="exec-kpi-value" id="execKpiCierreProm">—</div>
+                        <div class="exec-kpi-sub" id="execKpiCierrePromSub">Sin hallazgos cerrados aún</div>
+                    </div>
+                    <div class="exec-kpi-card">
+                        <div class="exec-kpi-label"><i class="fas fa-building me-1"></i>Proyectos con Incidencias</div>
+                        <div class="exec-kpi-value" id="execKpiProyIncidencias">0</div>
+                        <div class="exec-kpi-sub" id="execKpiProyIncidenciasSub">Sin incidencias abiertas</div>
+                    </div>
+                    <div class="exec-kpi-card">
+                        <div class="exec-kpi-label"><i class="fas fa-check-double me-1"></i>Tasa de Resolución</div>
+                        <div class="exec-kpi-value" id="execKpiTasaResolucion">—</div>
+                        <div class="exec-kpi-sub" id="execKpiTasaResolucionSub">0 cerrados de 0 hallazgos</div>
+                    </div>
+                </div>
+
+                <!-- Programadas vs Realizadas por Supervisor -->
+                <div class="card-custom mb-4">
+                    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center border-bottom pb-2 mb-3 gap-2">
+                        <div>
+                            <h5 class="text-secondary mb-1">
+                                <i class="fas fa-user-check me-2"></i>Supervisiones Programadas vs. Realizadas por Supervisor
+                            </h5>
+                            <div class="small text-muted" id="execCumplimientoSubtitulo">Comparativo de agenda cumplida, reportes enviados y tiempo de cierre del periodo seleccionado.</div>
+                        </div>
+                        <span class="exec-period-chip" id="execPeriodoChip">—</span>
+                    </div>
+
+                    <div class="exec-chart-wrap mb-3" id="execChartCumplimientoWrap">
+                        <canvas id="chartCumplimientoSup"></canvas>
+                    </div>
+                    <div id="execChartEmpty" class="exec-empty-box mb-3" style="display:none;">
+                        <i class="fas fa-calendar-times me-2"></i>No hay supervisiones programadas ni reportes registrados en este periodo.
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Supervisor</th>
+                                    <th class="text-center" style="width: 105px;">Programadas</th>
+                                    <th class="text-center" style="width: 100px;">Realizadas</th>
+                                    <th class="text-center" style="width: 110px;">Pendientes</th>
+                                    <th style="width: 175px;">Cumplimiento</th>
+                                    <th class="text-center" style="width: 110px;">Reportes Mes</th>
+                                    <th class="text-center" style="width: 120px;">Prom. Cierre</th>
+                                    <th class="text-center" style="width: 120px;">Hallazgos Act.</th>
+                                    <th class="text-center exec-col-accion" style="width: 90px;">Detalle</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaCumplimientoSup"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Proyectos con más incidencias abiertas + Tiempo promedio de cierre -->
+                <div class="row g-4">
+                    <div class="col-lg-7">
+                        <div class="card-custom h-100">
+                            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center border-bottom pb-2 mb-3 gap-2">
+                                <div>
+                                    <h5 class="text-secondary mb-1">
+                                        <i class="fas fa-exclamation-triangle me-2 text-warning"></i>Proyectos con Más Incidencias Abiertas
+                                    </h5>
+                                    <div class="small text-muted">Haz clic en un proyecto para filtrar todo el tablero</div>
+                                </div>
+                                <span class="small fw-semibold text-muted num-tabular" id="execTotalActivosProy">0 activas</span>
+                            </div>
+                            <div id="rankingProyectosHallazgos" class="exec-ranking-list"></div>
+                        </div>
+                    </div>
+                    <div class="col-lg-5">
+                        <div class="card-custom h-100">
+                            <div class="border-bottom pb-2 mb-3">
+                                <h5 class="text-secondary mb-1">
+                                    <i class="fas fa-stopwatch me-2 text-primary"></i>Tiempo de Cierre de Hallazgos
+                                </h5>
+                                <div class="small text-muted">Desglose por prioridad y velocidad de respuesta</div>
+                            </div>
+                            <div id="execCierrePorPrioridad" class="exec-priority-list mb-4"></div>
+                            <div class="border-top pt-3">
+                                <div class="exec-mini-heading mb-2">
+                                    <i class="fas fa-tachometer-alt me-1"></i>Velocidad de cierre por supervisor
+                                </div>
+                                <div id="execCierrePorSupervisor" class="exec-speed-list"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 4: MAPA Y TIEMPOS (SOLO ADMINISTRADOR) ==================== -->
+            <div id="panel-mapa" class="workspace-panel" style="display: none;">
+                <!-- KPIs de Tiempos y GPS -->
+                <div class="exec-kpi-grid mb-4">
+                    <div class="exec-kpi-card">
+                        <div class="exec-kpi-label"><i class="fas fa-stopwatch me-1"></i>Duración Promedio</div>
+                        <div class="exec-kpi-value" id="mapaKpiDuracionProm">—</div>
+                        <div class="exec-kpi-sub" id="mapaKpiDuracionRango">Sin tiempos registrados aún</div>
+                    </div>
+                    <div class="exec-kpi-card">
+                        <div class="exec-kpi-label"><i class="fas fa-map-marker-alt me-1"></i>Cobertura GPS</div>
+                        <div class="exec-kpi-value" id="mapaKpiGpsCobertura">0%</div>
+                        <div class="exec-kpi-sub" id="mapaKpiGpsDetalle">0 de 0 reportes con GPS</div>
+                    </div>
+                    <div class="exec-kpi-card">
+                        <div class="exec-kpi-label"><i class="fas fa-hourglass-half me-1"></i>Tiempo Total en Campo</div>
+                        <div class="exec-kpi-value" id="mapaKpiTiempoTotal">—</div>
+                        <div class="exec-kpi-sub" id="mapaKpiTiempoTotalSub">0 supervisiones cronometradas</div>
+                    </div>
+                    <div class="exec-kpi-card mapa-policy-card">
+                        <div class="exec-kpi-label"><i class="fas fa-location-crosshairs me-1"></i>Geocerca Obligatoria</div>
+                        <div class="d-flex align-items-center justify-content-between gap-2 mt-1">
+                            <div class="exec-kpi-value" id="mapaKpiPoliticaEstado" style="font-size: 1.15rem;">Desactivada</div>
+                            <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" id="btnTogglePoliticaGpsDash" onclick="togglePoliticaGpsDesdeDashboard()">
+                                Activar
+                            </button>
+                        </div>
+                        <div class="exec-kpi-sub mt-1" id="mapaKpiPoliticaSub">Configurable también desde tu perfil</div>
+                    </div>
+                </div>
+
+                <!-- Mapa Interactivo + Lista de Ubicaciones -->
+                <div class="row g-4 mb-4 mapa-split-row" id="mapaSplitRow">
+                    <div class="col-lg-8 mapa-split-main">
+                        <div class="card-custom h-100 d-flex flex-column">
+                            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center border-bottom pb-2 mb-3 gap-2">
+                                <div>
+                                    <h5 class="text-secondary mb-1">
+                                        <i class="fas fa-map-marked-alt me-2"></i>Mapa de Supervisiones
+                                    </h5>
+                                    <div class="small text-muted" id="mapaSubtitulo">Ubicación GPS registrada al enviar cada reporte</div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <div class="btn-group btn-group-sm" role="group" aria-label="Modo de mapa">
+                                        <button type="button" class="btn btn-outline-primary active" id="btnMapaVistaTodos" onclick="cambiarVistaMapa('todos')">
+                                            <i class="fas fa-map-pin me-1"></i>Todos
+                                        </button>
+                                        <button type="button" class="btn btn-outline-primary" id="btnMapaVistaRuta" onclick="cambiarVistaMapa('ruta')">
+                                            <i class="fas fa-route me-1"></i>Ruta del día
+                                        </button>
+                                    </div>
+                                    <div class="btn-group btn-group-sm" id="wrapMapaColorBtns" role="group" aria-label="Color de marcadores">
+                                        <button type="button" class="btn btn-outline-secondary active" id="btnMapaColorScore" onclick="cambiarModoColorMapa('score')">
+                                            Por puntaje
+                                        </button>
+                                        <button type="button" class="btn btn-outline-secondary" id="btnMapaColorSup" onclick="cambiarModoColorMapa('supervisor')">
+                                            Por supervisor
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Barra de filtros y resumen para Ruta del Día -->
+                            <div id="mapaRutaToolbar" class="mapa-route-toolbar mb-3" style="display: none;">
+                                <div class="mapa-route-controls">
+                                    <div class="mapa-route-field">
+                                        <label for="mapaRutaSupervisor">Supervisor</label>
+                                        <select id="mapaRutaSupervisor" class="form-select form-select-sm" onchange="onCambioSupervisorRutaDia()"></select>
+                                    </div>
+                                    <div class="mapa-route-field">
+                                        <label for="mapaRutaDiasSelect">Días con visitas</label>
+                                        <select id="mapaRutaDiasSelect" class="form-select form-select-sm" onchange="onCambioDiaRapidoRuta()"></select>
+                                    </div>
+                                    <div class="mapa-route-field mapa-route-field--date">
+                                        <label for="mapaRutaFecha">Fecha exacta</label>
+                                        <input type="date" id="mapaRutaFecha" class="form-control form-control-sm" onchange="onCambioFechaExactaRuta()">
+                                    </div>
+                                </div>
+                                <div id="mapaRutaResumen" class="mapa-route-summary"></div>
+                            </div>
+
+                            <div class="mapa-stage-wrap" id="mapaStageWrap">
+                                <div id="mapaSupervisionesCanvas" class="mapa-canvas"></div>
+                                <div class="mapa-layer-switcher" role="group" aria-label="Tipo de mapa">
+                                    <button type="button" class="mapa-layer-btn active" id="btnMapaCapaCalles" onclick="cambiarTipoMapa('calles')">
+                                        <i class="fas fa-map"></i><span>Mapa</span>
+                                    </button>
+                                    <button type="button" class="mapa-layer-btn" id="btnMapaCapaSatelite" onclick="cambiarTipoMapa('satelite')">
+                                        <i class="fas fa-globe-americas"></i><span>Satélite</span>
+                                    </button>
+                                </div>
+                                <div class="mapa-float-tools">
+                                    <button type="button" class="mapa-float-btn" onclick="ajustarVistaMapa()" title="Centrar todos los puntos" aria-label="Centrar todos los puntos">
+                                        <i class="fas fa-crosshairs"></i>
+                                    </button>
+                                    <button type="button" class="mapa-float-btn" id="btnMapaExpandir" onclick="alternarExpandirMapa()" title="Ampliar vista del mapa" aria-label="Ampliar vista del mapa">
+                                        <i class="fas fa-expand" id="iconMapaExpandir"></i>
+                                    </button>
+                                </div>
+                                <div id="mapaEmptyState" class="mapa-empty-overlay" style="display: none;">
+                                    <div class="mapa-empty-box">
+                                        <i class="fas fa-map-pin fa-2x mb-2 text-primary opacity-75"></i>
+                                        <div class="fw-bold mb-1" id="mapaEmptyStateTitle">Sin ubicaciones GPS en este periodo</div>
+                                        <div class="small text-muted" id="mapaEmptyStateDesc">
+                                            Los reportes enviados con ubicación registrada aparecerán aquí con su pin exacto y duración.
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mapa-legend mt-2" id="mapaLegend">
+                                <span class="mapa-legend-item"><span class="mapa-dot" style="background:#16a34a;"></span>≥ 90%</span>
+                                <span class="mapa-legend-item"><span class="mapa-dot" style="background:#d97706;"></span>75% – 89%</span>
+                                <span class="mapa-legend-item"><span class="mapa-dot" style="background:#dc2626;"></span>&lt; 75%</span>
+                                <span class="mapa-legend-item"><span class="mapa-dot" style="background:#2563eb;"></span>Sin puntaje</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-4 mapa-split-side">
+                        <div class="card-custom h-100 d-flex flex-column">
+                            <div class="border-bottom pb-2 mb-2">
+                                <h5 class="text-secondary mb-1" id="mapaSidebarTitulo">
+                                    <i class="fas fa-route me-2"></i>Reportes del Periodo
+                                </h5>
+                                <div class="small text-muted" id="mapaSidebarSub">Toca un reporte con GPS para ubicarlo en el mapa</div>
+                            </div>
+                            <div class="input-group input-group-sm mb-2" id="wrapBuscarReporteMapa">
+                                <span class="input-group-text bg-light border-end-0"><i class="fas fa-search text-muted"></i></span>
+                                <input type="text" id="buscarReporteMapa" class="form-control border-start-0" placeholder="Filtrar supervisor o proyecto..." oninput="renderizarListaReportesMapa()">
+                            </div>
+                            <div id="listaReportesMapa" class="mapa-sidebar-list flex-grow-1"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Estadísticas de Duración y GPS por Supervisor -->
+                <div class="card-custom">
+                    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center border-bottom pb-2 mb-3 gap-2">
+                        <div>
+                            <h5 class="text-secondary mb-1">
+                                <i class="fas fa-chart-bar me-2"></i>Estadísticas de Duración y GPS por Supervisor
+                            </h5>
+                            <div class="small text-muted">Tiempo invertido por supervisión, cobertura GPS y precisión promedio del equipo</div>
+                        </div>
+                        <span class="exec-period-chip" id="mapaPeriodoChip">—</span>
+                    </div>
+
+                    <div class="exec-chart-wrap mb-3" id="mapaChartDuracionWrap">
+                        <canvas id="chartDuracionSup"></canvas>
+                    </div>
+                    <div id="mapaChartEmpty" class="exec-empty-box mb-3" style="display: none;">
+                        <i class="far fa-clock me-2"></i>Aún no hay supervisiones con tiempo de duración registrado en este periodo.
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Supervisor</th>
+                                    <th class="text-center" style="width: 100px;">Reportes</th>
+                                    <th class="text-center" style="width: 130px;">Duración Prom.</th>
+                                    <th class="text-center" style="width: 150px;">Mín. / Máx.</th>
+                                    <th class="text-center" style="width: 130px;">Con GPS</th>
+                                    <th class="text-center" style="width: 120px;">Precisión Prom.</th>
+                                    <th class="text-center" style="width: 105px;">Filtrar</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaMapaSupervisores"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div id="alertNoData" class="alert alert-warning text-center mt-4 shadow-sm" style="display:none;">
+            <i class="fas fa-info-circle me-2"></i> No existen registros de supervisiones para el mes seleccionado. Puedes revisar los hallazgos del proyecto en la pestaña superior.
+        </div>
+
+    </div>
+
+    <!-- ==================== MODAL HALLAZGOS DE UN REPORTE ==================== -->
+    <div class="modal fade" id="modalHallazgosReporte" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title mb-0" id="mhrTitulo"><i class="fas fa-clipboard-list me-2 text-primary"></i>Hallazgos de la Supervisión</h5>
+                        <div class="small text-muted" id="mhrSubtitulo"></div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mhr-summary-strip mb-3" id="mhrSummary"></div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th style="width: 120px;">Ticket</th>
+                                    <th style="width: 140px;">Área</th>
+                                    <th>Hallazgo</th>
+                                    <th style="width: 90px;">Prioridad</th>
+                                    <th style="width: 130px;">Fecha Límite</th>
+                                    <th style="width: 115px;">Estado</th>
+                                    <th class="text-center" style="width: 165px;">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="mhrCuerpo"></tbody>
+                        </table>
+                        <div id="mhrVacio" class="text-center p-4 text-muted" style="display:none;">
+                            <i class="fas fa-info-circle fa-2x mb-2 d-block opacity-50"></i>
+                            <div class="fw-semibold mb-1">No se encontraron tickets detallados vinculados a este reporte</div>
+                            <div class="small">Es posible que el reporte sea anterior al módulo de tickets o que sus hallazgos hayan sido eliminados.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/datos-supervisiones.js?v=3.6.13" defer></script>
+</body>
+</html>

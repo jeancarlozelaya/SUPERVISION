@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#0b1220';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="../../Imágenes/Icono.png">
+    <title>Historial de Cambios - Auditoría Global</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/styles.css">
+    <style>
+        body { background: transparent; padding: 18px; }
+        .audit-kpi-card {
+            border-radius: 12px;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            background: #fff;
+            padding: 14px 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .audit-kpi-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            flex-shrink: 0;
+        }
+        .audit-kpi-val { font-size: 1.35rem; font-weight: 800; line-height: 1.1; }
+        .audit-kpi-lbl { font-size: 0.78rem; color: #64748b; font-weight: 600; }
+        .audit-filters {
+            background: #fff;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 16px;
+        }
+        .audit-table-card {
+            background: #fff;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .badge-tipo-agregado { background: rgba(22, 163, 74, 0.14); color: #15803d; font-weight: 700; }
+        .badge-tipo-editado { background: rgba(245, 158, 11, 0.16); color: #b45309; font-weight: 700; }
+        .badge-tipo-eliminado { background: rgba(220, 38, 38, 0.14); color: #b91c1c; font-weight: 700; }
+        .badge-perfil-pill {
+            display: inline-block;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            background: rgba(44, 115, 210, 0.1);
+            color: #1e40af;
+        }
+        .audit-table thead th {
+            background-color: #eef2f7 !important;
+            color: #0f172a !important;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            white-space: nowrap;
+            border-bottom: 2px solid #cbd5e1 !important;
+            padding: 11px 12px;
+        }
+        .audit-table td { font-size: 0.85rem; vertical-align: middle; color: #1e293b; }
+        .modo-oscuro .audit-kpi-card,
+        .modo-oscuro .audit-filters,
+        .modo-oscuro .audit-table-card {
+            background: #111827;
+            border-color: rgba(148, 163, 184, 0.18);
+            color: #e2e8f0;
+        }
+        .modo-oscuro .audit-kpi-lbl { color: #94a3b8; }
+        .modo-oscuro .audit-table { color: #e2e8f0; }
+        html.modo-oscuro .audit-table thead th,
+        .modo-oscuro .audit-table thead th {
+            background-color: #1e293b !important;
+            color: #f8fafc !important;
+            border-bottom: 2px solid #334155 !important;
+        }
+        .modo-oscuro .audit-table td {
+            color: #e2e8f0;
+            border-color: rgba(148, 163, 184, 0.12);
+        }
+        .modo-oscuro .audit-table td.text-muted { color: #94a3b8 !important; }
+        .modo-oscuro .badge-perfil-pill { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
+        .modo-oscuro .badge-tipo-agregado { background: rgba(22, 163, 74, 0.24); color: #86efac; }
+        .modo-oscuro .badge-tipo-editado { background: rgba(245, 158, 11, 0.24); color: #fcd34d; }
+        .modo-oscuro .badge-tipo-eliminado { background: rgba(220, 38, 38, 0.24); color: #fca5a5; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="../../js/endpoints.js?v=3.6.18" defer></script>
+    <script src="../../js/pibrisa-core.js" defer></script>
+    <script src="../js/perfiles.js?v=3.6.18" defer></script>
+    <script src="../js/config.js?v=3.6.18" defer></script>
+</head>
+<body>
+    <div id="gate-solo-admin" class="text-center py-5" style="display: none;">
+        <i class="fas fa-lock fa-3x text-danger mb-3"></i>
+        <h5 class="fw-bold">Acceso exclusivo de Administradores</h5>
+        <p class="text-muted small">El historial global de cambios solo puede ser consultado por administradores.</p>
+    </div>
+
+    <div id="panel-auditoria" style="display: none;">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <div>
+                <h5 class="fw-bold mb-0"><i class="fas fa-shield-alt text-primary me-2"></i>Historial Global de Cambios</h5>
+                <div class="text-muted small">Registro de altas, ediciones y eliminaciones en todos los proyectos y ubicaciones.</div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-danger btn-sm fw-semibold" id="btn-borrar-historial" title="Eliminar todo el historial de cambios">
+                    <i class="fas fa-trash-alt me-1"></i>Borrar Historial
+                </button>
+                <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btn-recargar-auditoria">
+                    <i class="fas fa-sync-alt me-1"></i>Actualizar del Servidor
+                </button>
+            </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-md-3">
+                <div class="audit-kpi-card">
+                    <span class="audit-kpi-icon" style="background:rgba(44,115,210,.12);color:#2C73D2;"><i class="fas fa-list-ul"></i></span>
+                    <div><div class="audit-kpi-val" id="kpi-total">0</div><div class="audit-kpi-lbl">Movimientos</div></div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="audit-kpi-card">
+                    <span class="audit-kpi-icon" style="background:rgba(22,163,74,.12);color:#16a34a;"><i class="fas fa-plus-circle"></i></span>
+                    <div><div class="audit-kpi-val text-success" id="kpi-agregados">0</div><div class="audit-kpi-lbl">Agregados</div></div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="audit-kpi-card">
+                    <span class="audit-kpi-icon" style="background:rgba(245,158,11,.14);color:#d97706;"><i class="fas fa-pen"></i></span>
+                    <div><div class="audit-kpi-val text-warning" id="kpi-editados">0</div><div class="audit-kpi-lbl">Editados</div></div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="audit-kpi-card">
+                    <span class="audit-kpi-icon" style="background:rgba(220,38,38,.12);color:#dc2626;"><i class="fas fa-trash-alt"></i></span>
+                    <div><div class="audit-kpi-val text-danger" id="kpi-eliminados">0</div><div class="audit-kpi-lbl">Eliminados</div></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="audit-filters">
+            <div class="row g-2">
+                <div class="col-12 col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Proyecto / Ubicación</label>
+                    <select id="filtro-perfil" class="form-select form-select-sm">
+                        <option value="">Todos los proyectos</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Módulo</label>
+                    <select id="filtro-modulo" class="form-select form-select-sm">
+                        <option value="">Todos</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Tipo</label>
+                    <select id="filtro-tipo" class="form-select form-select-sm">
+                        <option value="">Todos</option>
+                        <option value="Agregado">Agregado</option>
+                        <option value="Editado">Editado</option>
+                        <option value="Eliminado">Eliminado</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Desde</label>
+                    <input type="date" id="filtro-desde" class="form-control form-control-sm">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Buscar (persona o detalle)</label>
+                    <input type="text" id="filtro-texto" class="form-control form-control-sm" placeholder="Nombre, colaborador, motivo...">
+                </div>
+            </div>
+        </div>
+
+        <div class="audit-table-card">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0 audit-table">
+                    <thead>
+                        <tr>
+                            <th>Fecha / Hora</th>
+                            <th>Realizado por</th>
+                            <th>Proyecto / Ubicación</th>
+                            <th>Módulo</th>
+                            <th>Tipo</th>
+                            <th>Detalle del Cambio</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-auditoria">
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted">
+                                <i class="fas fa-spinner fa-spin me-2"></i>Cargando historial desde el servidor...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let historialCompleto = [];
+
+        function escHtml(s) {
+            return String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        function formatearFechaHoraLocal(isoStr) {
+            if (!isoStr) return '—';
+            const d = new Date(isoStr);
+            if (isNaN(d.getTime())) return escHtml(isoStr);
+            return d.toLocaleString('es-HN', {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit'
+            });
+        }
+
+        function esSesionAdmin() {
+            try {
+                const auth = (window.parent && window.parent.SUPERVISION_AUTH) ? window.parent.SUPERVISION_AUTH : window.SUPERVISION_AUTH;
+                const ses = auth && typeof auth.getSession === 'function' ? auth.getSession() : null;
+                return Boolean(ses && ses.role === 'admin');
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function poblarFiltrosDinamicos() {
+            const selPerfil = document.getElementById('filtro-perfil');
+            const selModulo = document.getElementById('filtro-modulo');
+            const valPerfil = selPerfil.value;
+            const valModulo = selModulo.value;
+
+            const perfilesSet = new Set();
+            if (window.PB_PERFILES && typeof window.PB_PERFILES.listarTodos === 'function') {
+                window.PB_PERFILES.listarTodos().forEach(p => perfilesSet.add(window.PB_PERFILES.formatearEtiqueta(p)));
+            }
+            const modulosSet = new Set();
+            historialCompleto.forEach(h => {
+                if (h.perfilNombre) perfilesSet.add(h.perfilNombre);
+                if (h.modulo) modulosSet.add(h.modulo);
+            });
+
+            selPerfil.innerHTML = '<option value="">Todos los proyectos</option>' +
+                Array.from(perfilesSet).sort((a, b) => a.localeCompare(b, 'es')).map(p =>
+                    `<option value="${escHtml(p)}">${escHtml(p)}</option>`
+                ).join('');
+            selPerfil.value = valPerfil;
+
+            selModulo.innerHTML = '<option value="">Todos</option>' +
+                Array.from(modulosSet).sort((a, b) => a.localeCompare(b, 'es')).map(m =>
+                    `<option value="${escHtml(m)}">${escHtml(m)}</option>`
+                ).join('');
+            selModulo.value = valModulo;
+        }
+
+        function renderizarTabla() {
+            const fPerfil = document.getElementById('filtro-perfil').value;
+            const fModulo = document.getElementById('filtro-modulo').value;
+            const fTipo = document.getElementById('filtro-tipo').value;
+            const fDesde = document.getElementById('filtro-desde').value;
+            const fTexto = (document.getElementById('filtro-texto').value || '').trim().toLowerCase();
+
+            const filtrados = historialCompleto.filter(h => {
+                if (fPerfil && h.perfilNombre !== fPerfil) return false;
+                if (fModulo && h.modulo !== fModulo) return false;
+                if (fTipo && h.tipoCambio !== fTipo) return false;
+                if (fDesde) {
+                    const fIso = String(h.fechaHora || '').slice(0, 10);
+                    if (fIso && fIso < fDesde) return false;
+                }
+                if (fTexto) {
+                    const blob = `${h.autorNombre} ${h.autorEmail} ${h.perfilNombre} ${h.modulo} ${h.detalle}`.toLowerCase();
+                    if (!blob.includes(fTexto)) return false;
+                }
+                return true;
+            });
+
+            let cAgr = 0, cEd = 0, cDel = 0;
+            filtrados.forEach(h => {
+                if (h.tipoCambio === 'Agregado') cAgr++;
+                else if (h.tipoCambio === 'Eliminado') cDel++;
+                else cEd++;
+            });
+
+            document.getElementById('kpi-total').textContent = filtrados.length;
+            document.getElementById('kpi-agregados').textContent = cAgr;
+            document.getElementById('kpi-editados').textContent = cEd;
+            document.getElementById('kpi-eliminados').textContent = cDel;
+
+            const tbody = document.getElementById('tbody-auditoria');
+            if (filtrados.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No hay cambios que coincidan con los filtros seleccionados.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = filtrados.map(h => {
+                const autorHtml = (typeof renderBadgeAutorHtml === 'function')
+                    ? renderBadgeAutorHtml(h.autorNombre || 'Sistema', h.autorFoto || '', '', { size: 22 })
+                    : escHtml(h.autorNombre || 'Sistema');
+                const tipoCls = h.tipoCambio === 'Agregado'
+                    ? 'badge-tipo-agregado'
+                    : (h.tipoCambio === 'Eliminado' ? 'badge-tipo-eliminado' : 'badge-tipo-editado');
+                const tipoIco = h.tipoCambio === 'Agregado'
+                    ? 'fa-plus-circle'
+                    : (h.tipoCambio === 'Eliminado' ? 'fa-trash-alt' : 'fa-pen');
+                return `
+                    <tr>
+                        <td class="text-nowrap small text-muted">${formatearFechaHoraLocal(h.fechaHora)}</td>
+                        <td>${autorHtml}</td>
+                        <td><span class="badge-perfil-pill">${escHtml(h.perfilNombre || 'Global')}</span></td>
+                        <td class="fw-semibold">${escHtml(h.modulo || 'General')}</td>
+                        <td><span class="badge ${tipoCls}"><i class="fas ${tipoIco} me-1"></i>${escHtml(h.tipoCambio || 'Editado')}</span></td>
+                        <td>${escHtml(h.detalle || '—')}</td>
+                    </tr>`;
+            }).join('');
+        }
+
+        async function cargarHistorialDesdeServidor() {
+            const tbody = document.getElementById('tbody-auditoria');
+            const btn = document.getElementById('btn-recargar-auditoria');
+            if (!navigator.onLine) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-warning"><i class="fas fa-wifi me-2"></i>Conéctate a internet para consultar el historial global de cambios.</td></tr>';
+                return;
+            }
+            const geFb = (window.parent && window.parent !== window && window.parent.PB_GE_FB)
+                ? window.parent.PB_GE_FB
+                : window.PB_GE_FB;
+            if (!geFb || typeof geFb.obtenerHistorialFirestore !== 'function') {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger">No se encontró la conexión con Firebase. Recarga la página principal.</td></tr>';
+                return;
+            }
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Actualizando...';
+            }
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Consultando historial en Firebase...</td></tr>';
+
+            try {
+                const historial = await geFb.obtenerHistorialFirestore(6);
+                historialCompleto = Array.isArray(historial) ? historial : [];
+                poblarFiltrosDinamicos();
+                renderizarTabla();
+            } catch (err) {
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-danger"><i class="fas fa-exclamation-triangle me-2"></i>${escHtml(err.message || 'Error al consultar el historial.')}</td></tr>`;
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-sync-alt me-1"></i>Actualizar del Servidor';
+                }
+            }
+        }
+
+        async function borrarHistorialConConfirmacion() {
+            if (!esSesionAdmin()) return;
+            if (!navigator.onLine) {
+                Swal.fire({ icon: 'warning', title: 'Sin conexión', text: 'Necesitas conexión a internet para borrar el historial.' });
+                return;
+            }
+            const geFb = (window.parent && window.parent !== window && window.parent.PB_GE_FB)
+                ? window.parent.PB_GE_FB
+                : window.PB_GE_FB;
+            const fb = (window.parent && window.parent !== window && window.parent.SUPERVISION_FB)
+                ? window.parent.SUPERVISION_FB
+                : window.SUPERVISION_FB;
+
+            if (!geFb || typeof geFb.borrarHistorialFirestore !== 'function') {
+                Swal.fire({ icon: 'error', title: 'No disponible', text: 'Recarga la página principal para habilitar esta opción.' });
+                return;
+            }
+
+            const usaPassword = Boolean(fb && typeof fb.tieneMetodoPasswordActual === 'function' && fb.tieneMetodoPasswordActual());
+            const conf = await Swal.fire({
+                icon: 'warning',
+                title: '¿Borrar todo el historial de cambios?',
+                html: usaPassword
+                    ? `
+                        <p class="small text-muted mb-3">Esta acción eliminará permanentemente todos los registros del historial global de cambios. Por seguridad, ingresa tu <strong>contraseña de administrador</strong> para confirmar.</p>
+                        <div class="input-group">
+                            <input type="password" id="swal-del-hist-pass" class="form-control" placeholder="Contraseña del administrador" autocomplete="current-password">
+                            <button type="button" class="btn btn-outline-secondary" id="btn-toggle-hist-pass" tabindex="-1" title="Mostrar u ocultar contraseña">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>`
+                    : `
+                        <p class="small text-muted mb-2">Esta acción eliminará permanentemente todos los registros del historial global de cambios.</p>
+                        <p class="small text-muted mb-0">Tu cuenta de administrador inició sesión con Google. Al continuar se solicitará reconfirmar tu identidad con Google.</p>`,
+                showCancelButton: true,
+                confirmButtonColor: '#dc2626',
+                confirmButtonText: usaPassword ? '<i class="fas fa-trash-alt me-1"></i>Verificar y borrar' : '<i class="fab fa-google me-1"></i>Verificar con Google y borrar',
+                cancelButtonText: 'Cancelar',
+                didOpen: (delPopup) => {
+                    const inp = delPopup.querySelector('#swal-del-hist-pass');
+                    const btnEye = delPopup.querySelector('#btn-toggle-hist-pass');
+                    if (inp) setTimeout(() => inp.focus(), 60);
+                    if (btnEye && inp) {
+                        btnEye.addEventListener('click', () => {
+                            const esPwd = inp.type === 'password';
+                            inp.type = esPwd ? 'text' : 'password';
+                            const ic = btnEye.querySelector('i');
+                            if (ic) ic.className = esPwd ? 'fas fa-eye-slash' : 'fas fa-eye';
+                        });
+                    }
+                },
+                preConfirm: async () => {
+                    if (!fb) {
+                        Swal.showValidationMessage('No se pudo conectar con Firebase Auth para verificar tu identidad.');
+                        return false;
+                    }
+                    try {
+                        if (usaPassword) {
+                            const docRef = (window.parent && window.parent !== window && window.parent.document) ? window.parent.document : document;
+                            const inp = docRef.getElementById('swal-del-hist-pass') || document.getElementById('swal-del-hist-pass');
+                            const pass = (inp && inp.value) || '';
+                            if (!pass.trim()) {
+                                Swal.showValidationMessage('Debes ingresar tu contraseña de administrador.');
+                                return false;
+                            }
+                            await fb.verificarPasswordActual(pass);
+                        } else {
+                            await fb.reautenticarConGoogleActual();
+                        }
+                        return true;
+                    } catch (authErr) {
+                        Swal.showValidationMessage((authErr && authErr.message) || 'Contraseña incorrecta o verificación cancelada.');
+                        return false;
+                    }
+                }
+            });
+
+            if (!conf.isConfirmed) return;
+
+            const btnBorrar = document.getElementById('btn-borrar-historial');
+            if (btnBorrar) {
+                btnBorrar.disabled = true;
+                btnBorrar.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Borrando...';
+            }
+            try {
+                await geFb.borrarHistorialFirestore();
+                historialCompleto = [];
+                poblarFiltrosDinamicos();
+                renderizarTabla();
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Historial eliminado',
+                    text: 'Se eliminó todo el historial global de cambios correctamente.',
+                    timer: 1800,
+                    showConfirmButton: false
+                });
+            } catch (err) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'No se pudo borrar',
+                    text: (err && err.message) || 'Ocurrió un error al eliminar el historial.'
+                });
+            } finally {
+                if (btnBorrar) {
+                    btnBorrar.disabled = false;
+                    btnBorrar.innerHTML = '<i class="fas fa-trash-alt me-1"></i>Borrar Historial';
+                }
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!esSesionAdmin()) {
+                document.getElementById('gate-solo-admin').style.display = 'block';
+                return;
+            }
+            document.getElementById('panel-auditoria').style.display = 'block';
+            document.getElementById('btn-recargar-auditoria').addEventListener('click', cargarHistorialDesdeServidor);
+            const btnBorrar = document.getElementById('btn-borrar-historial');
+            if (btnBorrar) btnBorrar.addEventListener('click', borrarHistorialConConfirmacion);
+            ['filtro-perfil', 'filtro-modulo', 'filtro-tipo', 'filtro-desde', 'filtro-texto'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.addEventListener(el.tagName === 'INPUT' && el.type === 'text' ? 'input' : 'change', renderizarTabla);
+            });
+            cargarHistorialDesdeServidor();
+        });
+    </script>
+</body>
+</html>

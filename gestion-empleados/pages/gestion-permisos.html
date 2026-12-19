@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#1e293b';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="../../Imágenes/Icono.png">
+    <link rel="icon" href="../../Imágenes/Icono.png" type="image/png">
+    <title>Gestión de Permisos</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <link rel="stylesheet" href="../css/gestion-permisos.css?v=3.6.22">
+    <script src="../../js/pibrisa-core.js"></script>
+</head>
+<body class="subpage-body">
+    <div class="container-fluid">
+        <ul class="nav nav-pills mb-4" id="permisosTabs" role="tablist" style="gap: 8px; justify-content: center; flex-wrap: wrap;">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="tab-todos" data-filter="todos" onclick="cambiarFiltroPermisos('todos')"
+                        style="border-radius: 30px; padding: 8px 24px; font-weight: 600; background: #2c3e50; color: white; border: none; transition: all 0.3s;">
+                    <i class="fas fa-list me-2"></i>Todos
+                    <span class="badge bg-light text-dark ms-1" id="count-todos">0</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-pendiente" data-filter="Pendiente" onclick="cambiarFiltroPermisos('Pendiente')"
+                        style="border-radius: 30px; padding: 8px 24px; font-weight: 600; background: #f39c12; color: white; border: none; transition: all 0.3s;">
+                    <i class="fas fa-clock me-2"></i>Pendiente
+                    <span class="badge bg-light text-dark ms-1" id="count-pendiente">0</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-aprobado" data-filter="Aprobado" onclick="cambiarFiltroPermisos('Aprobado')"
+                        style="border-radius: 30px; padding: 8px 24px; font-weight: 600; background: #2ecc71; color: white; border: none; transition: all 0.3s;">
+                    <i class="fas fa-check-circle me-2"></i>Aprobado
+                    <span class="badge bg-light text-dark ms-1" id="count-aprobado">0</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-rechazado" data-filter="Rechazado" onclick="cambiarFiltroPermisos('Rechazado')"
+                        style="border-radius: 30px; padding: 8px 24px; font-weight: 600; background: #e74c3c; color: white; border: none; transition: all 0.3s;">
+                    <i class="fas fa-times-circle me-2"></i>Rechazado
+                    <span class="badge bg-light text-dark ms-1" id="count-rechazado">0</span>
+                </button>
+            </li>
+        </ul>
+
+        <div class="row mb-4">
+            <div class="col-md-12">
+                <div class="card mb-0">
+                    <div class="card-body">
+                        <div class="d-flex flex-wrap gap-3 align-items-center">
+                            <div class="flex-grow-1">
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="fas fa-search"></i></span>
+                                    <input type="text" class="form-control" id="buscador-permisos" placeholder="Buscar por colaborador, código o motivo...">
+                                </div>
+                            </div>
+                            <button class="btn btn-primary" id="btn-refrescar-permisos" style="border-radius: 30px; padding: 8px 20px;">
+                                <i class="fas fa-sync-alt me-2"></i>Refrescar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header" style="background: linear-gradient(135deg, #2c3e50, #34495e); color: white; border-radius: 12px 12px 0 0;">
+                <i class="fas fa-list me-2"></i>Solicitudes de Permiso
+            </div>
+            <div class="card-body">
+                <div id="contenedor-permisos"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="overlay">
+        <div class="spinner"></div>
+        <div id="loadingMessage"><h4>Por favor espera un momento...</h4><p></p></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="../js/perfiles.js?v=3.6.23" defer></script>
+    <script src="../js/config.js?v=3.6.17" defer></script>
+    <script src="../js/db.js?v=3.6.17" defer></script>
+    <script src="../js/gestion-permisos.js?v=3.6.23" defer></script>
+</body>
+</html>

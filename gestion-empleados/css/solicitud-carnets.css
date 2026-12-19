@@ -1,0 +1,179 @@
+        .carnet-toolbar {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 10px;
+            padding: 12px 15px;
+            margin-bottom: 16px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .carnet-card {
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            transition: all 0.25s ease;
+            margin-bottom: 15px;
+            background: white;
+            border: 1px solid #e9ecef;
+            overflow: hidden;
+        }
+        .carnet-card.no-vista {
+            border: 1px solid #a9dfbf;
+            border-left: 5px solid #16a085;
+            box-shadow: 0 4px 14px rgba(22, 160, 133, 0.13);
+        }
+        .carnet-card.seleccionada {
+            outline: 2px solid #2ecc71;
+        }
+        .carnet-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+        }
+        .carnet-card-header {
+            padding: 13px 18px;
+            background: linear-gradient(135deg, #f8f9fa, #e9ecef);
+            border-bottom: 1px solid #dee2e6;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .carnet-card.no-vista .carnet-card-header {
+            background: linear-gradient(135deg, #e8f8f5, #d1f2eb);
+            border-bottom-color: #a3e4d7;
+        }
+        .carnet-card-body {
+            padding: 20px;
+        }
+        .carnet-check {
+            width: 19px;
+            height: 19px;
+            cursor: pointer;
+            accent-color: #16a085;
+            flex-shrink: 0;
+        }
+        .carnet-avatar {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 3px solid #dee2e6;
+            flex-shrink: 0;
+            cursor: pointer;
+        }
+        .carnet-avatar-placeholder {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 22px;
+            color: white;
+            flex-shrink: 0;
+            cursor: pointer;
+        }
+        .carnet-detalle-item {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 6px 12px;
+            display: inline-block;
+            font-size: 0.8rem;
+            color: #495057;
+            margin-right: 5px;
+            margin-top: 4px;
+        }
+        .carnet-detalle-item i {
+            margin-right: 5px;
+            color: #6c757d;
+        }
+        .carnet-evidencias {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 10px;
+        }
+        .carnet-foto-evidencia {
+            width: 60px;
+            height: 60px;
+            object-fit: cover;
+            border-radius: 8px;
+            cursor: pointer;
+            border: 2px solid #e9ecef;
+            transition: all 0.3s ease;
+        }
+        .carnet-foto-evidencia:hover {
+            transform: scale(1.05);
+            border-color: #3498db;
+            box-shadow: 0 4px 15px rgba(52, 152, 219, 0.3);
+        }
+        .carnet-badge-nueva {
+            font-size: 0.72rem;
+            padding: 4px 12px;
+            border-radius: 20px;
+            background: #16a085;
+            color: white;
+            font-weight: 700;
+        }
+        .carnet-badge-vista {
+            font-size: 0.72rem;
+            padding: 4px 12px;
+            border-radius: 20px;
+            background: #d4edda;
+            color: #155724;
+            font-weight: 600;
+        }
+
+
+/* ==================== MODO OSCURO CARNETS ==================== */
+html.modo-oscuro .carnet-toolbar {
+    background: #162032 !important;
+    border-color: #334155 !important;
+    color: #e2e8f0 !important;
+}
+
+html.modo-oscuro .carnet-card {
+    background: #162032 !important;
+    border-color: #334155 !important;
+    color: #e2e8f0 !important;
+}
+
+html.modo-oscuro .carnet-card.no-vista {
+    border-color: #14b8a6 !important;
+    border-left: 5px solid #14b8a6 !important;
+}
+
+html.modo-oscuro .carnet-card-header {
+    background: #1e293b !important;
+    border-bottom-color: #334155 !important;
+    color: #f1f5f9 !important;
+}
+
+html.modo-oscuro .carnet-card.no-vista .carnet-card-header {
+    background: rgba(20, 184, 166, 0.16) !important;
+    border-bottom-color: rgba(20, 184, 166, 0.35) !important;
+}
+
+html.modo-oscuro .carnet-avatar,
+html.modo-oscuro .carnet-foto-evidencia {
+    border-color: #475569 !important;
+}
+
+html.modo-oscuro .carnet-detalle-item {
+    background: #0f172a !important;
+    color: #cbd5e1 !important;
+    border: 1px solid #334155 !important;
+}
+
+html.modo-oscuro .carnet-detalle-item i {
+    color: #94a3b8 !important;
+}
+
+html.modo-oscuro .carnet-badge-vista {
+    background: rgba(16, 185, 129, 0.2) !important;
+    color: #6ee7b7 !important;
+}

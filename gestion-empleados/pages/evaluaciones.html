@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#1e293b';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="../../Imágenes/Icono.png">
+    <link rel="icon" href="../../Imágenes/Icono.png" type="image/png">
+    <title>Historial de Evaluaciones</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+    <style>
+        .evaluacion-detalle-item {
+            background-color: #f8f9fa;
+            border-left: 4px solid #3498db;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 0 8px 8px 0;
+        }
+        .evaluacion-detalle-item h6 {
+            font-weight: bold;
+            color: var(--primary-color);
+            margin-bottom: 10px;
+        }
+        .evaluacion-detalle-item p {
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+        }
+        .evaluacion-detalle-item p strong {
+            color: var(--dark-color);
+        }
+        .evaluacion-detalle-item .no-info {
+            font-style: italic;
+            color: #7f8c8d;
+        }
+    </style>
+    <script src="../../js/pibrisa-core.js"></script>
+</head>
+<body class="subpage-body">
+    <div class="container-fluid">
+        <div class="rotacion-periodos">
+            <div class="periodo-card">
+                <h4>% Aprob. Histórico</h4>
+                <div class="porcentaje" id="evaluacion-aprobacion-historico">0%</div>
+            </div>
+            <div class="periodo-card">
+                <h4>% Aprob. del Mes</h4>
+                <div class="porcentaje" id="evaluacion-aprobacion-mes">0%</div>
+            </div>
+            <div class="periodo-card" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
+                <h4>% Aprob. Últimos 3 Meses</h4>
+                <div class="porcentaje" id="evaluacion-aprobacion-3meses">0%</div>
+            </div>
+            <div class="periodo-card" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
+                <h4>% Aprob. Últimos 6 Meses</h4>
+                <div class="porcentaje" id="evaluacion-aprobacion-6meses">0%</div>
+            </div>
+            <div class="periodo-card" style="background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);">
+                <h4>% Aprob. Últimos 12 Meses</h4>
+                <div class="porcentaje" id="evaluacion-aprobacion-12meses">0%</div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header">Progreso Anual de Evaluaciones (Nota Promedio)</div>
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <select id="filtro-ano-evaluaciones-grafico" class="form-select" style="width: auto;"></select>
+                    <button id="btn-filtrar-evaluaciones-grafico" class="btn btn-primary btn-sm">Filtrar</button>
+                </div>
+                <div class="chart-container" style="height: 350px;">
+                    <canvas id="graficoEvaluacionesAnual"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header">Distribución de Desempeño</div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="chart-container" style="height: 350px;">
+                            <canvas id="graficoEvaluacionesDesempenoActual"></canvas>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="chart-container" style="height: 350px;">
+                            <canvas id="graficoEvaluacionesDesempenoHistorico"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header card-header-danger">
+                <i class="fas fa-exclamation-triangle me-2"></i>Alerta de Bajo Rendimiento
+            </div>
+            <div id="contenedor-bajo-rendimiento" class="card-body"></div>
+        </div>
+
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span>Historial de Evaluaciones Realizadas</span>
+                <button class="btn btn-primary btn-sm" id="btn-resumen-evaluaciones">
+                    <i class="fas fa-chart-bar me-2"></i>Ver Resumen por Colaborador
+                </button>
+            </div>
+            <div class="card-body">
+                <div class="date-range-container">
+                    <div class="form-group">
+                        <label for="fecha-inicio-evaluaciones" class="form-label">Filtrar desde</label>
+                        <input type="date" class="form-control" id="fecha-inicio-evaluaciones">
+                    </div>
+                    <div class="form-group">
+                        <label for="fecha-fin-evaluaciones" class="form-label">Filtrar hasta</label>
+                        <input type="date" class="form-control" id="fecha-fin-evaluaciones">
+                    </div>
+                    <div class="form-group d-flex align-items-end">
+                        <button type="button" class="btn btn-primary btn-sm" id="btn-filtrar-evaluaciones-personalizado">Filtrar</button>
+                    </div>
+                </div>
+
+                <div class="search-container">
+                    <i class="fas fa-search"></i>
+                    <input type="text" class="form-control" id="buscador-evaluaciones" placeholder="Buscar por nombre o identidad...">
+                </div>
+
+                <div class="table-responsive mt-3">
+                    <table class="table table-striped table-hover">
+                        <thead>
+                            <tr>
+                                <th>Fecha de Evaluación</th>
+                                <th>Nombre</th>
+                                <th>Identidad</th>
+                                <th>Nota Final</th>
+                                <th class="col-acciones-evaluaciones">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-evaluaciones" class="no-hover"></tbody>
+                    </table>
+                </div>
+
+                <!-- PAGINACIÓN -->
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3" id="barra-paginacion-evaluaciones">
+                    <small class="text-muted" id="info-paginacion-evaluaciones"></small>
+                    <nav aria-label="Paginación de evaluaciones">
+                        <ul class="pagination pagination-sm mb-0" id="paginacion-evaluaciones"></ul>
+                    </nav>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="../js/perfiles.js"></script>
+    <script src="../js/config.js"></script>
+    <script src="../js/db.js"></script>
+    <script>
+        let datos = { activos: [], evaluaciones: [] };
+        let colaboradoresActivos = [];
+        let evaluaciones = [];
+
+        let evaluacionesPorFecha = [];
+        let evaluacionesFiltradas = [];
+        let paginaActualEvaluaciones = 1;
+        const REGISTROS_POR_PAGINA = 10;
+
+        let graficoEvaluacionesAnual = null;
+        let graficoEvaluacionesDesempenoActual = null;
+        let graficoEvaluacionesDesempenoHistorico = null;
+        let graficoProgresoColaborador = null;
+
+        $(document).ready(async function() {
+            await cargarYRenderizar(true);
+
+            $('#btn-filtrar-evaluaciones-grafico').on('click', () => {
+                crearGraficoEvaluacionesAnual(parseInt($('#filtro-ano-evaluaciones-grafico').val(), 10));
+            });
+
+            $('#btn-filtrar-evaluaciones-personalizado').on('click', () => {
+                paginaActualEvaluaciones = 1;
+                filtrarEvaluacionesPersonalizado();
+            });
+            $('#buscador-evaluaciones').on('input', () => {
+                paginaActualEvaluaciones = 1;
+                filtrarEvaluaciones();
+            });
+            $('#btn-resumen-evaluaciones').on('click', mostrarResumenEvaluaciones);
+
+            $(document).on('click', '.page-link-evaluacion', function(e) {
+                e.preventDefault();
+                const pag = parseInt($(this).data('page'), 10);
+                if (!isNaN(pag) && pag >= 1) {
+                    paginaActualEvaluaciones = pag;
+                    renderizarPaginaEvaluaciones();
+                }
+            });
+
+            $(document).on('click', '.btn-delete-evaluacion', function(e) {
+                e.stopPropagation();
+                if (!isAdminMode()) return;
+                eliminarEvaluacionOffline($(this).attr('data-identidad'), $(this).data('fechaevaluacion'));
+            });
+
+            $(document).on('click', '#contenedor-bajo-rendimiento .resumen-disciplina-item', function() {
+                const identidad = $(this).attr('data-identidad');
+                mostrarDetalleEvaluacionesColaborador(identidad);
+            });
+
+            if (syncChannel) syncChannel.onmessage = () => cargarYRenderizar(false);
+        });
+
+        function aplicarEstadoAdmin() {
+            if (isAdminMode()) {
+                $('.col-acciones-evaluaciones').show();
+            } else {
+                $('.col-acciones-evaluaciones').hide();
+            }
+        }
+
+        async function cargarYRenderizar(init = false) {
+            datos = await PB_DB.obtenerDatosPrincipales();
+            colaboradoresActivos = datos.activos || [];
+            evaluaciones = datos.evaluaciones || [];
+
+            aplicarEstadoAdmin();
+            if (init) popularFiltroAno();
+            calcularEstadisticasEvaluaciones();
+            crearGraficoEvaluacionesAnual(parseInt($('#filtro-ano-evaluaciones-grafico').val(), 10));
+            crearGraficoEvaluacionesDesempenoActual();
+            crearGraficoEvaluacionesDesempenoHistorico();
+            actualizarAlertasBajoRendimiento();
+            filtrarEvaluacionesPersonalizado();
+        }
+
+        function popularFiltroAno() {
+            const sel = $('#filtro-ano-evaluaciones-grafico').empty();
+            const anos = [...new Set(evaluaciones.map(e => e.fechaEvaluacion ? new Date(e.fechaEvaluacion).getFullYear() : null).filter(Boolean))];
+            const act = new Date().getFullYear();
+            if (!anos.includes(act)) anos.push(act);
+            anos.sort((a, b) => b - a).forEach(a => sel.append(`<option value="${a}">${a}</option>`));
+            sel.val(act);
+        }
+
+        function calcularEstadisticasEvaluaciones() {
+            const APROBACION_THRESHOLD = 70;
+            const hoy = new Date();
+            const periodos = [
+                { id: 'mes', meses: 0 },
+                { id: '3meses', meses: 3 },
+                { id: '6meses', meses: 6 },
+                { id: '12meses', meses: 12 }
+            ];
+
+            periodos.forEach(p => {
+                const fechaInicio = p.meses === 0 ? new Date(hoy.getFullYear(), hoy.getMonth(), 1) : new Date(hoy.getFullYear(), hoy.getMonth() - p.meses, 1);
+                const evaluacionesPeriodo = evaluaciones.filter(e => new Date(e.fechaEvaluacion) >= fechaInicio);
+                const aprobadas = evaluacionesPeriodo.filter(e => parseFloat(e.notaFinal) >= APROBACION_THRESHOLD).length;
+                const total = evaluacionesPeriodo.length;
+                const porcentaje = total > 0 ? ((aprobadas / total) * 100).toFixed(2) : '0.00';
+                $(`#evaluacion-aprobacion-${p.id}`).text(porcentaje + '%');
+            });
+
+            const aprobadasHistorico = evaluaciones.filter(e => parseFloat(e.notaFinal) >= APROBACION_THRESHOLD).length;
+            const totalHistorico = evaluaciones.length;
+            const porcentajeHistorico = totalHistorico > 0 ? ((aprobadasHistorico / totalHistorico) * 100).toFixed(2) : '0.00';
+            $('#evaluacion-aprobacion-historico').text(porcentajeHistorico + '%');
+        }
+
+        function crearGraficoEvaluacionesAnual(ano) {
+            if (graficoEvaluacionesAnual) graficoEvaluacionesAnual.destroy();
+            const ctx = document.getElementById('graficoEvaluacionesAnual').getContext('2d');
+            const labels = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+            const sumasNotas = Array(12).fill(0);
+            const conteos = Array(12).fill(0);
+
+            evaluaciones.forEach(e => {
+                const fecha = new Date(e.fechaEvaluacion + 'T00:00:00');
+                if (fecha.getFullYear() === ano) {
+                    const mes = fecha.getMonth();
+                    sumasNotas[mes] += parseFloat(e.notaFinal);
+                    conteos[mes]++;
+                }
+            });
+
+            const promedios = sumasNotas.map((suma, i) => conteos[i] > 0 ? (suma / conteos[i]).toFixed(2) : 0);
+
+            graficoEvaluacionesAnual = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: `Nota Promedio Mensual ${ano}`,
+                        data: promedios,
+                        backgroundColor: 'rgba(52, 152, 219, 0.6)',
+                        borderColor: 'rgba(41, 128, 185, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: 'Nota Promedio' } } }
+                }
+            });
+        }
+
+        function crearGraficoDesempenoHelper(canvasId, targetData, title) {
+            const categorias = {
+                'Sobresaliente (90-100)': 0,
+                'Bueno (80-89)': 0,
+                'Satisfactorio (70-79)': 0,
+                'Necesita Mejora (60-69)': 0,
+                'Insatisfactorio (<60)': 0
+            };
+
+            targetData.forEach(e => {
+                const nota = parseFloat(e.notaFinal);
+                if (nota >= 90) categorias['Sobresaliente (90-100)']++;
+                else if (nota >= 80) categorias['Bueno (80-89)']++;
+                else if (nota >= 70) categorias['Satisfactorio (70-79)']++;
+                else if (nota >= 60) categorias['Necesita Mejora (60-69)']++;
+                else categorias['Insatisfactorio (<60)']++;
+            });
+
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            return new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: Object.keys(categorias),
+                    datasets: [{
+                        data: Object.values(categorias),
+                        backgroundColor: ['#2ecc71', '#3498db', '#f1c40f', '#e67e22', '#e74c3c']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'top' }, title: { display: true, text: title } }
+                }
+            });
+        }
+
+        function crearGraficoEvaluacionesDesempenoActual() {
+            if (graficoEvaluacionesDesempenoActual) graficoEvaluacionesDesempenoActual.destroy();
+            const hoy = new Date(), mesActual = hoy.getMonth(), anoActual = hoy.getFullYear();
+            const datosMes = evaluaciones.filter(e => {
+                const fecha = new Date(e.fechaEvaluacion + 'T00:00:00');
+                return fecha.getMonth() === mesActual && fecha.getFullYear() === anoActual;
+            });
+            graficoEvaluacionesDesempenoActual = crearGraficoDesempenoHelper('graficoEvaluacionesDesempenoActual', datosMes, 'Desempeño del Mes Actual');
+        }
+
+        function crearGraficoEvaluacionesDesempenoHistorico() {
+            if (graficoEvaluacionesDesempenoHistorico) graficoEvaluacionesDesempenoHistorico.destroy();
+            graficoEvaluacionesDesempenoHistorico = crearGraficoDesempenoHelper('graficoEvaluacionesDesempenoHistorico', evaluaciones, 'Desempeño Histórico');
+        }
+
+        function actualizarAlertasBajoRendimiento() {
+            const container = $('#contenedor-bajo-rendimiento').empty();
+            const ultimasEvaluaciones = {};
+
+            evaluaciones.forEach(ev => {
+                const colaboradorActivo = colaboradoresActivos.find(c => c.identidad === ev.identidad);
+                if (!colaboradorActivo) return;
+                if (!ultimasEvaluaciones[ev.identidad] || new Date(ev.fechaEvaluacion) > new Date(ultimasEvaluaciones[ev.identidad].fechaEvaluacion)) {
+                    ultimasEvaluaciones[ev.identidad] = ev;
+                }
+            });
+
+            const empleadosBajoRendimiento = Object.values(ultimasEvaluaciones)
+                .filter(e => parseFloat(e.notaFinal) < 70)
+                .sort((a, b) => parseFloat(a.notaFinal) - parseFloat(b.notaFinal));
+
+            if (empleadosBajoRendimiento.length === 0) {
+                container.html('<div class="text-center p-3 text-success"><i class="fas fa-check-circle fa-2x mb-2"></i><p class="mb-0">¡Excelente! Ningún colaborador activo presenta bajo rendimiento en su última evaluación.</p></div>');
+                return;
+            }
+
+            let listHtml = '';
+            empleadosBajoRendimiento.forEach(item => {
+                const colaboradorInfo = colaboradoresActivos.find(c => c.identidad === item.identidad);
+                if (!colaboradorInfo) return;
+
+                const nota = parseFloat(item.notaFinal);
+                let color = 'bg-danger';
+                let texto = 'Insatisfactorio';
+                if (nota >= 60) {
+                    color = 'bg-warning text-dark';
+                    texto = 'Necesita Mejora';
+                }
+
+                const fotoSrc = colaboradorInfo.fotoUrl || `https://ui-avatars.com/api/?name=${colaboradorInfo.nombre.replace(/\s/g, "+")}&background=random`;
+                listHtml += `
+                    <div class="resumen-disciplina-item" data-identidad="${item.identidad}">
+                        <img src="${fotoSrc}" class="resumen-disciplina-img" onerror="this.src='https://ui-avatars.com/api/?name=${colaboradorInfo.nombre.replace(/\s/g, "+")}&background=random'" loading="lazy" decoding="async">
+                        <div class="resumen-disciplina-info">
+                            <h6>${colaboradorInfo.nombre}</h6>
+                            <p class="mb-0 small">Última evaluación: ${formatearFecha(item.fechaEvaluacion)}</p>
+                        </div>
+                        <span class="badge ${color}">${texto}: ${item.notaFinal}</span>
+                    </div>`;
+            });
+            container.html(listHtml);
+        }
+
+        function filtrarEvaluacionesPersonalizado() {
+            const inicio = $('#fecha-inicio-evaluaciones').val();
+            const fin = $('#fecha-fin-evaluaciones').val();
+
+            if (inicio && fin) evaluacionesPorFecha = evaluaciones.filter(e => e.fechaEvaluacion >= inicio && e.fechaEvaluacion <= fin);
+            else if (inicio) evaluacionesPorFecha = evaluaciones.filter(e => e.fechaEvaluacion >= inicio);
+            else if (fin) evaluacionesPorFecha = evaluaciones.filter(e => e.fechaEvaluacion <= fin);
+            else evaluacionesPorFecha = [...evaluaciones];
+
+            filtrarEvaluaciones();
+        }
+
+        function filtrarEvaluaciones() {
+            const texto = ($('#buscador-evaluaciones').val() || '').toLowerCase().trim();
+            const ordenadas = [...evaluacionesPorFecha].sort((a, b) => new Date(b.fechaEvaluacion) - new Date(a.fechaEvaluacion));
+
+            if (!texto) {
+                evaluacionesFiltradas = ordenadas;
+            } else {
+                evaluacionesFiltradas = ordenadas.filter(e =>
+                    (e.nombre || '').toLowerCase().includes(texto) ||
+                    (e.identidad || '').toLowerCase().includes(texto)
+                );
+            }
+            renderizarPaginaEvaluaciones();
+        }
+
+        function renderizarPaginaEvaluaciones() {
+            const esAdmin = isAdminMode();
+            const tabla = $('#tabla-evaluaciones').empty();
+            const total = evaluacionesFiltradas.length;
+
+            if (total === 0) {
+                tabla.append(`<tr><td colspan="${esAdmin ? 5 : 4}" class="text-center">No hay evaluaciones para el filtro seleccionado.</td></tr>`);
+                $('#info-paginacion-evaluaciones').text('0 registros');
+                $('#paginacion-evaluaciones').empty();
+                return;
+            }
+
+            const totalPaginas = Math.max(1, Math.ceil(total / REGISTROS_POR_PAGINA));
+            if (paginaActualEvaluaciones > totalPaginas) paginaActualEvaluaciones = totalPaginas;
+            if (paginaActualEvaluaciones < 1) paginaActualEvaluaciones = 1;
+
+            const inicioIdx = (paginaActualEvaluaciones - 1) * REGISTROS_POR_PAGINA;
+            const finIdx = Math.min(inicioIdx + REGISTROS_POR_PAGINA, total);
+            const items = evaluacionesFiltradas.slice(inicioIdx, finIdx);
+
+            items.forEach(e => {
+                const tdAcciones = esAdmin
+                    ? `<td style="white-space: nowrap;">
+                            <button class="btn btn-danger btn-sm btn-action btn-delete-evaluacion"
+                                    data-identidad="${e.identidad}"
+                                    data-fechaevaluacion="${e.fechaEvaluacion}"
+                                    title="Eliminar Evaluación">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                       </td>`
+                    : '';
+
+                tabla.append(`
+                    <tr>
+                        <td>${formatearFecha(e.fechaEvaluacion)}</td>
+                        <td>${e.nombre}</td>
+                        <td>${e.identidad}</td>
+                        <td>${e.notaFinal}</td>
+                        ${tdAcciones}
+                    </tr>`);
+            });
+
+            $('#info-paginacion-evaluaciones').text(`Mostrando ${inicioIdx + 1}–${finIdx} de ${total} registro(s)`);
+            renderizarControlesPaginacion(paginaActualEvaluaciones, totalPaginas);
+        }
+
+        function renderizarControlesPaginacion(actual, totalPaginas) {
+            const $ul = $('#paginacion-evaluaciones').empty();
+            if (totalPaginas <= 1) return;
+
+            $ul.append(`
+                <li class="page-item ${actual === 1 ? 'disabled' : ''}">
+                    <a class="page-link page-link-evaluacion" href="#" data-page="${actual - 1}">Anterior</a>
+                </li>`);
+
+            const paginas = [];
+            if (totalPaginas <= 7) {
+                for (let i = 1; i <= totalPaginas; i++) paginas.push(i);
+            } else {
+                paginas.push(1);
+                if (actual > 3) paginas.push('...');
+                const start = Math.max(2, actual - 1);
+                const end = Math.min(totalPaginas - 1, actual + 1);
+                for (let i = start; i <= end; i++) paginas.push(i);
+                if (actual < totalPaginas - 2) paginas.push('...');
+                paginas.push(totalPaginas);
+            }
+
+            paginas.forEach(p => {
+                if (p === '...') {
+                    $ul.append(`<li class="page-item disabled"><span class="page-link">...</span></li>`);
+                } else {
+                    $ul.append(`
+                        <li class="page-item ${p === actual ? 'active' : ''}">
+                            <a class="page-link page-link-evaluacion" href="#" data-page="${p}">${p}</a>
+                        </li>`);
+                }
+            });
+
+            $ul.append(`
+                <li class="page-item ${actual === totalPaginas ? 'disabled' : ''}">
+                    <a class="page-link page-link-evaluacion" href="#" data-page="${actual + 1}">Siguiente</a>
+                </li>`);
+        }
+
+        function eliminarEvaluacionOffline(identidad, fechaEvaluacion) {
+            if (!isAdminMode()) {
+                Swal.fire('Acceso restringido', 'Active el Modo Administrador para eliminar evaluaciones.', 'warning');
+                return;
+            }
+
+            Swal.fire({
+                title: '¿Está seguro?',
+                html: `¿Desea eliminar la evaluación del <strong>${formatearFecha(fechaEvaluacion)}</strong>?`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, eliminar',
+                cancelButtonText: 'No, cancelar'
+            }).then(async (result) => {
+                if (!result.isConfirmed) return;
+
+                await PB_DB.agregarPendiente({
+                    titulo: 'Eliminar Evaluación',
+                    detalle: `ID: ${identidad} - Fecha: ${formatearFecha(fechaEvaluacion)}`,
+                    destino: 'principal',
+                    accion: 'eliminar_evaluacion',
+                    payload: { identidad, fechaEvaluacion, fecha: fechaEvaluacion }
+                });
+
+                await PB_DB.actualizarDatosPrincipales(cache => {
+                    cache.evaluaciones = (cache.evaluaciones || []).filter(e => !(e.identidad === identidad && e.fechaEvaluacion === fechaEvaluacion));
+                    return cache;
+                });
+
+                await cargarYRenderizar(false);
+                Swal.fire('Guardado', 'Evaluación eliminada localmente y pendiente de sincronizar.', 'success');
+            });
+        }
+
+        // ==================== RESUMEN Y PROGRESO DE EVALUACIONES (DISEÑO ORIGINAL) ====================
+        function mostrarResumenEvaluaciones() {
+            if (evaluaciones.length === 0) {
+                Swal.fire('Sin Datos', 'No hay evaluaciones registradas para mostrar un resumen.', 'info');
+                return;
+            }
+
+            const conteo = {};
+            evaluaciones.forEach(reg => {
+                const colaboradorInfo = colaboradoresActivos.find(c => c.identidad === reg.identidad);
+                if (!colaboradorInfo) return;
+                if (!conteo[reg.identidad]) {
+                    conteo[reg.identidad] = {
+                        nombre: colaboradorInfo.nombre,
+                        identidad: colaboradorInfo.identidad,
+                        fotoUrl: colaboradorInfo.fotoUrl,
+                        count: 0
+                    };
+                }
+                conteo[reg.identidad].count++;
+            });
+
+            const sorted = Object.values(conteo).sort((a, b) => b.count - a.count);
+
+            const modalHtml = `
+                <div class="mb-3 px-2">
+                    <input type="text" id="filtro-resumen-evaluaciones" class="form-control" placeholder="Buscar por nombre o identidad...">
+                </div>
+                <div id="resumen-lista-colaboradores" style="max-height: 400px; overflow-y: auto; text-align: left;"></div>`;
+
+            function renderResumenList(items) {
+                const container = $('#resumen-lista-colaboradores').empty();
+                if (items.length === 0) {
+                    container.html('<p class="text-center text-muted mt-3">No se encontraron colaboradores activos con evaluaciones.</p>');
+                    return;
+                }
+                let listHtml = '';
+                items.forEach(item => {
+                    const fotoSrc = item.fotoUrl || `https://ui-avatars.com/api/?name=${item.nombre.replace(/\s/g, "+")}&background=random`;
+                    listHtml += `
+                        <div class="resumen-disciplina-item" data-identidad="${item.identidad}">
+                            <img src="${fotoSrc}" class="resumen-disciplina-img" onerror="this.src='https://ui-avatars.com/api/?name=${item.nombre.replace(/\s/g, "+")}&background=random'" loading="lazy" decoding="async">
+                            <div class="resumen-disciplina-info">
+                                <h6>${item.nombre}</h6>
+                                <span class="badge bg-primary">${item.count} Evaluación(es)</span>
+                            </div>
+                        </div>`;
+                });
+                container.html(listHtml);
+            }
+
+            Swal.fire({
+                title: 'Resumen de Evaluaciones por Colaborador Activo',
+                html: modalHtml,
+                width: '700px',
+                showCloseButton: true,
+                showConfirmButton: false,
+                didOpen: () => {
+                    renderResumenList(sorted);
+                    $('#filtro-resumen-evaluaciones').on('input', function() {
+                        const query = $(this).val().toLowerCase();
+                        const filtered = sorted.filter(item =>
+                            item.nombre.toLowerCase().includes(query) || item.identidad.toLowerCase().includes(query)
+                        );
+                        renderResumenList(filtered);
+                    });
+
+                    $(document).on('click.resumenEval', '#resumen-lista-colaboradores .resumen-disciplina-item', function() {
+                        const identidad = $(this).attr('data-identidad');
+                        mostrarDetalleEvaluacionesColaborador(identidad);
+                    });
+                },
+                willClose: () => {
+                    $(document).off('click.resumenEval');
+                }
+            });
+        }
+
+        function generarHtmlAspectosMejorar(reg) {
+            let html = '';
+            const areas = {
+                Productividad: { puntos: reg.puntosProductividad, criterios: CRITERIOS_EVALUACION.productividad, mejoras: [] },
+                Iniciativa: { puntos: reg.puntosIniciativa, criterios: CRITERIOS_EVALUACION.iniciativa, mejoras: [] },
+                'Conducta Laboral': { puntos: reg.puntosConducta, criterios: CRITERIOS_EVALUACION.conducta, mejoras: [] }
+            };
+
+            for (const area in areas) {
+                if (areas[area].puntos) {
+                    areas[area].puntos.forEach((punto, index) => {
+                        if (punto < 2 && areas[area].criterios[index]) {
+                            areas[area].mejoras.push(areas[area].criterios[index]);
+                        }
+                    });
+                }
+            }
+
+            let hayMejoras = false;
+            for (const area in areas) {
+                if (areas[area].mejoras.length > 0) {
+                    if (!hayMejoras) {
+                        html += `<p class="mt-3"><strong>Aspectos a Mejorar:</strong></p><div style="text-align: left; font-size: 0.85rem;">`;
+                        hayMejoras = true;
+                    }
+                    html += `<strong>${area}:</strong><ul>`;
+                    areas[area].mejoras.forEach(mejora => {
+                        html += `<li>${mejora}</li>`;
+                    });
+                    html += `</ul>`;
+                }
+            }
+
+            if (hayMejoras) html += `</div>`;
+            return html;
+        }
+
+        function mostrarDetalleEvaluacionesColaborador(identidad) {
+            const historial = evaluaciones.filter(e => e.identidad === identidad).sort((a, b) => new Date(b.fechaEvaluacion) - new Date(a.fechaEvaluacion));
+            const colaborador = colaboradoresActivos.find(c => c.identidad === identidad) || { nombre: 'N/A', identidad, fotoUrl: '' };
+
+            let historialComentariosHtml = '<div id="evaluacion-detalles-container" style="max-height: 250px; overflow-y: auto; text-align: left; padding: 10px; margin-top: 20px;">';
+            if (historial.length > 0) {
+                historial.forEach(reg => {
+                    const hasInfo = reg.observaciones || reg.compromiso || reg.recomendaciones;
+                    const aspectosMejorarHtml = generarHtmlAspectosMejorar(reg);
+                    historialComentariosHtml += `
+                        <div class="evaluacion-detalle-item">
+                            <h6><i class="fas fa-calendar-alt me-2"></i>Evaluación del ${formatearFecha(reg.fechaEvaluacion)}</h6>`;
+                    if (hasInfo) {
+                        historialComentariosHtml += `
+                            ${reg.observaciones ? `<p><strong>Observaciones:</strong> ${reg.observaciones}</p>` : ''}
+                            ${reg.compromiso ? `<p><strong>Compromiso de Mejora:</strong> ${reg.compromiso}</p>` : ''}
+                            ${reg.recomendaciones ? `<p><strong>Recomendaciones:</strong> ${reg.recomendaciones}</p>` : ''}`;
+                    }
+                    historialComentariosHtml += aspectosMejorarHtml;
+                    if (!hasInfo && !aspectosMejorarHtml) {
+                        historialComentariosHtml += `<p class="no-info">No se especificó información adicional para esta evaluación.</p>`;
+                    }
+                    historialComentariosHtml += '</div>';
+                });
+            } else {
+                historialComentariosHtml += '<p class="text-center text-muted">No se encontraron detalles de evaluaciones.</p>';
+            }
+            historialComentariosHtml += '</div>';
+
+            const fotoSrc = colaborador.fotoUrl || `https://ui-avatars.com/api/?name=${colaborador.nombre.replace(/\s/g, "+")}&background=random`;
+            const detailModalHtml = `
+                <div class="d-flex justify-content-start mb-3">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-volver-resumen-evaluaciones">
+                        <i class="fas fa-arrow-left me-1"></i> Volver al Resumen
+                    </button>
+                </div>
+                <div class="text-center mb-3">
+                    <img src="${fotoSrc}" style="width: 80px; height: 80px; border-radius: 50%; object-fit: cover; border: 3px solid #dee2e6;" onerror="this.src='https://ui-avatars.com/api/?name=${colaborador.nombre.replace(/\s/g, "+")}&background=random'" loading="lazy" decoding="async">
+                    <h5 class="mt-2 mb-0">${colaborador.nombre}</h5>
+                    <span class="badge bg-secondary">${colaborador.identidad}</span>
+                </div>
+                <div class="chart-container" style="height: 300px;"><canvas id="graficoProgresoColaborador"></canvas></div>
+                ${historialComentariosHtml}`;
+
+            Swal.fire({
+                title: 'Progreso de Evaluaciones',
+                html: detailModalHtml,
+                width: '800px',
+                showCloseButton: true,
+                showConfirmButton: false,
+                didOpen: () => {
+                    const volverBtn = Swal.getPopup().querySelector('#btn-volver-resumen-evaluaciones');
+                    if (volverBtn) {
+                        volverBtn.addEventListener('click', () => {
+                            Swal.close();
+                            mostrarResumenEvaluaciones();
+                        });
+                    }
+
+                    if (graficoProgresoColaborador) graficoProgresoColaborador.destroy();
+                    const ctx = document.getElementById('graficoProgresoColaborador').getContext('2d');
+                    const historialAscendente = [...historial].reverse();
+
+                    graficoProgresoColaborador = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: historialAscendente.map(e => formatearFecha(e.fechaEvaluacion)),
+                            datasets: [{
+                                label: 'Nota Final',
+                                data: historialAscendente.map(e => parseFloat(e.notaFinal)),
+                                borderColor: '#3498db',
+                                backgroundColor: 'rgba(52, 152, 219, 0.2)',
+                                fill: true,
+                                tension: 0.1
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: { y: { beginAtZero: true, max: 100 } }
+                        }
+                    });
+                }
+            });
+        }
+    </script>
+</body>
+</html>

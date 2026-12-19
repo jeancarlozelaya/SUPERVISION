@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#1e293b';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="../../Imágenes/Icono.png">
+    <link rel="icon" href="../../Imágenes/Icono.png" type="image/png">
+    <title>Registrar Ausencia</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="../../js/pibrisa-core.js"></script>
+</head>
+<body class="subpage-body">
+    <div class="container-fluid">
+        <div id="bloque-registrar-ausencia">
+            <div class="alert alert-info py-2 mb-3 small">
+                <i class="fas fa-database me-2"></i>Las ausencias se guardan localmente, rectifican automáticamente Control de Asistencia si la fecha ya fue reportada, y quedan pendientes de sincronizar.
+            </div>
+
+            <form id="form-registrar-ausencia">
+                <div id="contenedor-formularios-ausencia"></div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-success" id="btn-agregar-ausencia"><i class="fas fa-plus me-2"></i>Agregar</button>
+                    <button type="button" class="btn btn-primary" id="btn-registrar-ausencia"><i class="fas fa-save me-2"></i>Guardar Ausencias</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="../js/perfiles.js?v=3.6.17"></script>
+    <script src="../js/config.js?v=3.6.17"></script>
+    <script src="../js/db.js?v=3.6.17"></script>
+    <script>
+        let datos = { activos: [], ausencias: [] };
+        let nombresActivos = [];
+        let comodinesActivos = [];
+        let permiteComodinesExternosActual = false;
+
+        $(document).ready(async function() {
+            aplicarEstadoAdmin();
+            await cargarDatosLocales();
+            agregarFormularioAusencia();
+
+            $('#btn-agregar-ausencia').on('click', function() {
+                if (!isAdminMode()) return;
+                agregarFormularioAusencia();
+            });
+            $('#btn-registrar-ausencia').on('click', function() {
+                if (!isAdminMode()) return;
+                registrarAusenciaOffline();
+            });
+            $(document).on('click', '.btn-quitar-item-ausencia', function() {
+                if (!isAdminMode()) return;
+                $(this).closest('.formulario-item').remove();
+            });
+
+            $(document).on('change', '.chk-cubierta-comodin', function() {
+                const item = $(this).closest('.formulario-item');
+                const on = $(this).is(':checked');
+                item.find('.wrap-select-comodin').toggle(on);
+                const sel = item.find('.select-comodin-cobertura');
+                const inpManual = item.find('.input-comodin-manual');
+                if (!on) {
+                    sel.removeClass('is-invalid is-valid').val('');
+                    inpManual.removeClass('is-invalid is-valid').val('').hide();
+                }
+            });
+
+            $(document).on('change', '.select-comodin-cobertura', function() {
+                const item = $(this).closest('.formulario-item');
+                const val = $(this).val();
+                const inpManual = item.find('.input-comodin-manual');
+                if (val === '__manual__') {
+                    inpManual.show().focus();
+                } else {
+                    inpManual.hide().val('').removeClass('is-invalid is-valid');
+                }
+            });
+
+            $(document).on('input', '.colaborador-ausencia', function() {
+                const input = $(this), val = input.val().toLowerCase(), list = input.next('.autocomplete-list');
+                if (!val) return list.hide();
+                const sug = nombresActivos.filter(n => n.toLowerCase().includes(val));
+                list.empty().toggle(sug.length > 0);
+                sug.forEach(s => list.append(`<div class="autocomplete-item">${s}</div>`));
+            });
+
+            $(document).on('click', '.autocomplete-item', function() {
+                const container = $(this).closest('.autocomplete-container');
+                const input = container.find('.colaborador-ausencia');
+                input.val($(this).text());
+                $(this).closest('.autocomplete-list').hide();
+                validarCampo(input[0]);
+            });
+
+            $(document).on('click', e => {
+                if (!$(e.target).closest('.autocomplete-container').length) $('.autocomplete-list').hide();
+            });
+
+            $(document).on('change input', 'input[required], select[required]', function() {
+                validarCampo(this);
+            });
+
+            if (syncChannel) {
+                syncChannel.onmessage = () => {
+                    aplicarEstadoAdmin();
+                    cargarDatosLocales();
+                };
+            }
+        });
+
+        function aplicarEstadoAdmin() {
+            const admin = isAdminMode();
+            $('#bloque-registrar-ausencia').toggle(admin);
+            $('#alerta-solo-admin').toggle(!admin);
+        }
+
+        function escHtml(s) {
+            return String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        function construirOpcionesComodines() {
+            let html = '<option value="">Seleccionar comodín...</option>';
+            comodinesActivos.forEach(c => {
+                const label = c.identidad ? `${c.nombre} (${c.identidad})` : c.nombre;
+                html += `<option value="${escHtml(c.identidad || c.nombre)}" data-nombre="${escHtml(c.nombre)}" data-identidad="${escHtml(c.identidad)}">${escHtml(label)}</option>`;
+            });
+            html += '<option value="__manual__">Otro comodín (escribir nombre)...</option>';
+            return html;
+        }
+
+        async function cargarDatosLocales() {
+            datos = await PB_DB.obtenerDatosPrincipales();
+            nombresActivos = (datos.activos || []).map(c => c.nombre);
+            permiteComodinesExternosActual = (typeof perfilActivoPermiteComodinesExternos === 'function')
+                ? perfilActivoPermiteComodinesExternos()
+                : false;
+            if (permiteComodinesExternosActual) {
+                try {
+                    const perfilesApi = window.PB_PERFILES || (window.parent && window.parent.PB_PERFILES);
+                    if (perfilesApi && typeof perfilesApi.obtenerActivosComodines === 'function') {
+                        comodinesActivos = await perfilesApi.obtenerActivosComodines(false);
+                    }
+                } catch (e) {
+                    comodinesActivos = [];
+                }
+                const optsHtml = construirOpcionesComodines();
+                $('.select-comodin-cobertura').each(function() {
+                    const prev = $(this).val();
+                    $(this).html(optsHtml);
+                    if (prev) $(this).val(prev);
+                });
+            }
+        }
+
+        function agregarFormularioAusencia() {
+            const esPrimero = $('#contenedor-formularios-ausencia .formulario-item').length === 0;
+            const btnQuitar = esPrimero ? '' : '<button type="button" class="btn btn-danger btn-quitar-item btn-quitar-item-ausencia" title="Quitar registro"><i class="fas fa-times"></i></button>';
+            const uid = 'com_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+            const bloqueComodinHtml = !permiteComodinesExternosActual ? '' : `
+                    <div class="row align-items-end pt-1">
+                        <div class="col-md-5 mb-2">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input chk-cubierta-comodin" type="checkbox" role="switch" id="${uid}">
+                                <label class="form-check-label fw-semibold small" for="${uid}">
+                                    <i class="fas fa-user-shield text-success me-1"></i>¿Ausencia cubierta por un comodín?
+                                </label>
+                            </div>
+                            <div class="form-text mt-0" style="font-size: 0.74rem;">Si la cubre un comodín, la ausencia queda registrada sin bajar la asistencia del proyecto.</div>
+                        </div>
+                        <div class="col-md-7 mb-2 wrap-select-comodin" style="display: none;">
+                            <label class="form-label small fw-semibold mb-1">Comodín que cubre la ausencia *</label>
+                            <select class="form-select form-select-sm select-comodin-cobertura">
+                                ${construirOpcionesComodines()}
+                            </select>
+                            <input type="text" class="form-control form-control-sm mt-2 input-comodin-manual" placeholder="Escriba el nombre completo del comodín..." style="display: none;">
+                        </div>
+                    </div>`;
+
+            $('#contenedor-formularios-ausencia').append(`
+                <div class="formulario-item">
+                    ${btnQuitar}
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Fecha de Ausencia</label>
+                            <input type="date" class="form-control fecha-ausencia" value="${getHoyStr()}" required>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Días de Ausencia</label>
+                            <input type="number" class="form-control dias-incapacidad" value="1" min="1" required>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Colaborador</label>
+                            <div class="autocomplete-container">
+                                <input type="text" class="form-control colaborador-ausencia" placeholder="Escriba el nombre..." required>
+                                <div class="autocomplete-list"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Motivo</label>
+                            <select class="form-select motivo-ausencia" required>
+                                <option value="">Seleccionar...</option>
+                                <option value="Incapacidad">Incapacidad</option>
+                                <option value="Permiso">Permiso</option>
+                                <option value="Falta Injustificada">Falta Injustificada</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Observaciones</label>
+                            <textarea class="form-control observaciones-ausencia" rows="1"></textarea>
+                        </div>
+                    </div>
+                    ${bloqueComodinHtml}
+                </div>`);
+        }
+
+        async function registrarAusenciaOffline() {
+            if (!isAdminMode()) {
+                return;
+            }
+
+            await cargarDatosLocales();
+            const lista = [];
+            let esValido = true;
+
+            $('#contenedor-formularios-ausencia .formulario-item').each(function(index) {
+                const item = $(this);
+                let itemValido = true;
+
+                item.find('input[required], select[required]').each(function() {
+                    validarCampo(this);
+                    if ($(this).hasClass('is-invalid')) itemValido = false;
+                });
+
+                const fecha = item.find('.fecha-ausencia').val();
+                const diasIncapacidad = parseInt(item.find('.dias-incapacidad').val(), 10);
+                const colaborador = item.find('.colaborador-ausencia').val().trim();
+                const motivo = item.find('.motivo-ausencia').val();
+                const observaciones = item.find('.observaciones-ausencia').val().trim();
+
+                let cubiertaPorComodin = false;
+                let comodinIdentidad = '';
+                let comodinNombre = '';
+                if (permiteComodinesExternosActual && item.find('.chk-cubierta-comodin').is(':checked')) {
+                    cubiertaPorComodin = true;
+                    const $sel = item.find('.select-comodin-cobertura');
+                    const valSel = $sel.val();
+                    if (!valSel) {
+                        $sel.addClass('is-invalid');
+                        Swal.fire('Comodín requerido', `Selecciona el comodín que cubre la ausencia #${index + 1}.`, 'warning');
+                        itemValido = false;
+                    } else if (valSel === '__manual__') {
+                        const nomManual = (item.find('.input-comodin-manual').val() || '').trim();
+                        if (!nomManual) {
+                            item.find('.input-comodin-manual').addClass('is-invalid');
+                            Swal.fire('Comodín requerido', `Escribe el nombre del comodín en la ausencia #${index + 1}.`, 'warning');
+                            itemValido = false;
+                        } else {
+                            comodinNombre = nomManual;
+                        }
+                    } else {
+                        const opt = $sel.find('option:selected');
+                        comodinIdentidad = opt.attr('data-identidad') || '';
+                        comodinNombre = opt.attr('data-nombre') || opt.text();
+                    }
+                }
+
+                if (itemValido) {
+                    const colInfo = datos.activos.find(c => c.nombre.toLowerCase() === colaborador.toLowerCase());
+                    if (!colInfo) {
+                        item.find('.colaborador-ausencia').addClass('is-invalid').removeClass('is-valid');
+                        Swal.fire('Error', `El colaborador '${colaborador}' (#${index + 1}) no está activo.`, 'error');
+                        itemValido = false;
+                    } else {
+                        const inicio = new Date(fecha + 'T00:00:00');
+                        const fin = new Date(inicio);
+                        fin.setDate(fin.getDate() + diasIncapacidad - 1);
+                        const fechaFinStr = `${fin.getFullYear()}-${String(fin.getMonth() + 1).padStart(2, '0')}-${String(fin.getDate()).padStart(2, '0')}`;
+
+                        for (let d = new Date(inicio); d <= fin; d.setDate(d.getDate() + 1)) {
+                            const fStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                            const dupExistente = datos.ausencias.some(a => a.identidad === colInfo.identidad && fStr >= a.fecha && fStr <= (a.fechaFin || a.fecha));
+                            const dupLote = lista.some(a => a.identidad === colInfo.identidad && fStr >= a.fecha && fStr <= a.fechaFin);
+                            if (dupExistente || dupLote) {
+                                Swal.fire('Duplicado', `Ya existe una ausencia para '${colInfo.nombre}' el ${formatearFecha(fStr)}.`, 'error');
+                                itemValido = false;
+                                break;
+                            }
+                        }
+
+                        if (itemValido) {
+                            lista.push({
+                                fecha,
+                                fechaFin: fechaFinStr,
+                                diasIncapacidad,
+                                colaborador: colInfo.nombre,
+                                identidad: colInfo.identidad,
+                                fechaNacimiento: colInfo.fechaNacimiento || '',
+                                sexo: colInfo.sexo || '',
+                                motivo,
+                                observaciones,
+                                cubiertaPorComodin,
+                                comodinIdentidad,
+                                comodinNombre
+                            });
+                        }
+                    }
+                }
+                if (!itemValido) esValido = false;
+            });
+
+            if (!esValido || lista.length === 0) return;
+
+            const conf = await Swal.fire({
+                title: '¿Guardar ausencias?',
+                html: `Se guardarán <strong>${lista.length}</strong> ausencia(s) pendientes de sincronizar.`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, guardar',
+                cancelButtonText: 'Cancelar'
+            });
+            if (!conf.isConfirmed) return;
+
+            const payloadParaEnviar = lista.map(({ fechaNacimiento, sexo, ...rest }) => rest);
+
+            await PB_DB.agregarPendiente({
+                titulo: `Registrar ${lista.length} Ausencia(s)`,
+                detalle: lista.map(a => `${a.colaborador} (${a.motivo}, ${a.diasIncapacidad}d${a.cubiertaPorComodin ? ', cubierta por ' + (a.comodinNombre || 'comodín') : ''})`).join(', '),
+                destino: 'principal',
+                accion: 'registrar_ausencias_masivo',
+                payload: { datos: JSON.stringify(payloadParaEnviar) }
+            });
+
+            const autor = (typeof obtenerUsuarioActualSup === 'function') ? obtenerUsuarioActualSup() : { nombre: 'Usuario', foto: '' };
+            const ahoraIso = new Date().toISOString();
+            let diasRectificados = 0;
+            await PB_DB.actualizarDatosPrincipales(cache => {
+                const nuevas = lista.map(a => ({
+                    fecha: a.fecha,
+                    fechaFin: a.fechaFin,
+                    nombre: a.colaborador,
+                    identidad: a.identidad,
+                    fechaNacimiento: a.fechaNacimiento,
+                    sexo: a.sexo,
+                    motivo: a.motivo,
+                    diasIncapacidad: a.diasIncapacidad,
+                    observaciones: a.observaciones,
+                    cubiertaPorComodin: Boolean(a.cubiertaPorComodin),
+                    comodinIdentidad: a.cubiertaPorComodin ? (a.comodinIdentidad || '') : '',
+                    comodinNombre: a.cubiertaPorComodin ? (a.comodinNombre || '') : '',
+                    modificadoPor: autor.nombre || '',
+                    modificadoPorFoto: autor.foto || '',
+                    modificadoEn: ahoraIso,
+                    _pendienteSync: true
+                }));
+                cache.ausencias = [...(cache.ausencias || []), ...nuevas];
+
+                const fechasAfectadas = [];
+                nuevas.forEach(a => {
+                    obtenerRangoFechasStr(a.fecha, a.fechaFin).forEach(f => fechasAfectadas.push(f));
+                });
+                diasRectificados = rectificarAsistenciaEnCache(cache, fechasAfectadas);
+                return cache;
+            });
+
+            $('#contenedor-formularios-ausencia').empty();
+            agregarFormularioAusencia();
+            await cargarDatosLocales();
+
+            if (diasRectificados > 0) {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Guardado',
+                    html: `Ausencias guardadas. Se rectificaron <strong>${diasRectificados}</strong> día(s) en Control de Asistencia.`,
+                    timer: 2400,
+                    showConfirmButton: false
+                });
+            } else {
+                Swal.fire({ icon: 'success', title: 'Guardado', timer: 1800, showConfirmButton: false });
+            }
+        }
+    </script>
+</body>
+</html>

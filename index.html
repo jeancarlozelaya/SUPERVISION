@@ -1,0 +1,1434 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#0b1220';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1d4ed8">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Supervisión">
+    <link rel="apple-touch-icon" href="Imágenes/Icono.png">
+    <link rel="manifest" href="manifest.json">
+    <script src="js/auth-config.js"></script>
+    <script src="js/pibrisa-core.js"></script>
+    <title>Pisos Brillantes · Supervisión</title>
+    <link rel="icon" href="Imágenes/Icono.png" type="image/png">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/supervision-theme.css?v=3.6.13">
+    <link rel="stylesheet" href="css/menu-supervision.css?v=3.6.13">
+
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="js/endpoints.js"></script>
+    <script src="js/mensajes-motivacionales.js?v=3.6.21"></script>
+    <script src="js/supervision-catalogos.js?v=3.6.13"></script>
+    <script src="js/supervision-firebase.js?v=3.6.22"></script>
+    <script src="js/supervision-auth.js?v=3.6.22"></script>
+</head>
+
+<body>
+    <!-- ==================== BARRA SUPERIOR ==================== -->
+    <header class="sup-topbar">
+        <div class="sup-topbar-inner">
+            <div class="sup-brand">
+                <div class="sup-brand-mark">
+                    <img src="Imágenes/Icono.png" alt="Pisos Brillantes">
+                </div>
+                <div class="sup-brand-text">
+                    <div class="sup-brand-title">Supervisión</div>
+                    <div class="sup-brand-sub">Pisos Brillantes</div>
+                </div>
+            </div>
+
+            <div class="sup-topbar-actions">
+                <button type="button" class="sup-pwa-install-btn" id="btnInstalarPwaSup" onclick="instalarAppSupervision()" aria-label="Instalar aplicación">
+                    <i class="fas fa-download"></i>
+                    <span>Instalar</span>
+                </button>
+                <button type="button" class="sup-account-btn" id="btnSupSession" onclick="abrirModalCuenta()" style="display:none;" aria-label="Cuenta y seguridad">
+                    <span class="sup-account-avatar" id="btnSupAvatar">US</span>
+                    <span class="sup-account-meta">
+                        <span class="sup-account-name" id="btnSupSessionLabel">Cuenta</span>
+                        <span class="sup-account-role" id="btnSupSessionRole">Perfil</span>
+                    </span>
+                    <i class="fas fa-chevron-down sup-account-chevron"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="sup-offline-banner" id="supOfflineBanner" role="status" aria-live="polite">
+        <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+        <span>Sin conexión — Puedes ingresar a <strong>Reporte de Supervisión</strong> y sincronizar tus reportes al recuperar internet.</span>
+    </div>
+
+    <main class="sup-main">
+
+        <!-- ==================== PANTALLA DE INICIO DE SESIÓN ==================== -->
+        <section id="menuLoginGate" class="sup-gate-wrap" style="display:none;">
+            <div class="sup-gate-card">
+                <div class="sup-gate-icon">
+                    <img src="Imágenes/Icono.png" alt="Pisos Brillantes" class="sup-gate-logo">
+                </div>
+                <h1 class="sup-gate-title">Iniciar sesión</h1>
+                <p class="sup-gate-sub">Accede al módulo de Supervisión con tu correo y contraseña.</p>
+
+                <div id="gateErrorMsg" class="sup-gate-error" role="alert"></div>
+                <div id="gateSuccessMsg" class="sup-gate-success" role="status"></div>
+
+                <form id="gateEmailForm" onsubmit="enviarFormularioGate(event)" novalidate>
+                    <div class="sup-gate-field">
+                        <label for="gateEmailInput">Correo electrónico</label>
+                        <input type="email" id="gateEmailInput" autocomplete="username" placeholder="usuario@grupomacdel.com" required>
+                    </div>
+
+                    <div class="sup-gate-field">
+                        <label for="gatePassInput">Contraseña</label>
+                        <div class="sup-pwd-wrap">
+                            <input type="password" id="gatePassInput" autocomplete="current-password" placeholder="Ingresa tu contraseña" required>
+                            <button type="button" class="sup-pwd-toggle" id="gateTogglePass" onclick="togglePassGate()" aria-label="Mostrar u ocultar contraseña">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="sup-gate-forgot-wrap" id="gateForgotWrap">
+                        <button type="button" class="sup-gate-forgot-btn" id="gateBtnForgot" onclick="restablecerPassDesdeGate()">
+                            ¿Olvidaste tu contraseña?
+                        </button>
+                    </div>
+
+                    <button type="submit" class="sup-gate-submit" id="gateBtnSubmit">
+                        <i class="fas fa-sign-in-alt"></i>
+                        <span>Ingresar</span>
+                    </button>
+                </form>
+
+                <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--sup-border,#e2e8f0);text-align:center;font-size:0.8rem;">
+                    <a href="Portal de Clientes.html" style="color:var(--sup-brand,#1d4ed8);font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
+                        <i class="fas fa-building-user"></i>
+                        <span>¿Eres cliente? Ir al Portal de Clientes</span>
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== HUB DE SUPERVISIÓN (SESIÓN ACTIVA) ==================== -->
+        <section class="sup-hub" id="menuSupervisionContenido" style="display:none;">
+
+            <div class="sup-greeting-row">
+                <div>
+                    <h1 class="sup-greeting-title" id="hubGreetingTitle">Hola</h1>
+                    <p class="sup-greeting-sub" id="hubGreetingSub">Operación de supervisión en tiempo real</p>
+                </div>
+                <div class="sup-date-line" id="resumenRapidoFecha"></div>
+            </div>
+
+            <!-- Resumen en tiempo real -->
+            <div class="sup-summary-panel" id="menuResumenRapido" style="display:none;">
+                <div class="sup-summary-head">
+                    <div class="sup-summary-heading">
+                        <span class="sup-live-dot" aria-hidden="true"></span>
+                        <span id="resumenRapidoTitulo">Resumen de hoy</span>
+                    </div>
+                    <button type="button" class="sup-summary-refresh" id="btnRefrescarResumen" onclick="refrescarResumenManual()" title="Actualizar resumen">
+                        <i class="fas fa-rotate" id="iconRefrescarResumen"></i>
+                        <span>Actualizar</span>
+                    </button>
+                </div>
+
+                <div class="sup-summary-grid">
+                    <button type="button" class="sup-kpi-tile" id="tileHoyProg" onclick="window.location.href='Programación de Supervisiones.html';">
+                        <span class="sup-kpi-label">Para hoy</span>
+                        <span class="sup-kpi-val" id="resumenHoyProg">—</span>
+                        <span class="sup-kpi-sub" id="resumenHoyProgSub">Pendientes hoy</span>
+                    </button>
+                    <button type="button" class="sup-kpi-tile" id="tilePorVencer" onclick="window.location.href='Seguimiento de Hallazgos.html';">
+                        <span class="sup-kpi-label">Urgentes</span>
+                        <span class="sup-kpi-val" id="resumenPorVencer">—</span>
+                        <span class="sup-kpi-sub" id="resumenPorVencerSub">Próximos 48h</span>
+                    </button>
+                    <button type="button" class="sup-kpi-tile" id="tileActivos" onclick="window.location.href='Seguimiento de Hallazgos.html';">
+                        <span class="sup-kpi-label">Hallazgos</span>
+                        <span class="sup-kpi-val" id="resumenActivos">—</span>
+                        <span class="sup-kpi-sub" id="resumenActivosSub">Activos totales</span>
+                    </button>
+                </div>
+
+                <div class="sup-summary-next" id="resumenProximaVisita" style="display:none;"></div>
+            </div>
+
+            <!-- Módulos de trabajo -->
+            <div>
+                <div class="sup-section-label">Módulos</div>
+                <div class="sup-modules-grid">
+                    <a class="sup-module-card sup-only-module" href="Reporte de Supervisión.html">
+                        <span class="sup-module-icon">
+                            <i class="fa-solid fa-clipboard-check"></i>
+                        </span>
+                        <span class="sup-module-body">
+                            <span class="sup-module-title">Reporte de Supervisión</span>
+                            <span class="sup-module-desc">Registrar inspección, evidencia y hallazgos en campo</span>
+                        </span>
+                        <i class="fas fa-chevron-right sup-module-arrow"></i>
+                    </a>
+
+                    <a class="sup-module-card sup-only-module" href="Seguimiento de Hallazgos.html">
+                        <span class="sup-module-icon tone-amber">
+                            <i class="fa-solid fa-list-check"></i>
+                        </span>
+                        <span class="sup-module-body">
+                            <span class="sup-module-title">Seguimiento de Hallazgos</span>
+                            <span class="sup-module-desc">Atender y cerrar no conformidades con foto de respaldo</span>
+                        </span>
+                        <i class="fas fa-chevron-right sup-module-arrow"></i>
+                    </a>
+
+                    <a class="sup-module-card sup-only-module" href="Programación de Supervisiones.html">
+                        <span class="sup-module-icon tone-teal">
+                            <i class="fa-solid fa-calendar-check"></i>
+                        </span>
+                        <span class="sup-module-body">
+                            <span class="sup-module-title">Programación de Supervisiones</span>
+                            <span class="sup-module-desc">Calendario mensual y agenda de visitas por proyecto</span>
+                        </span>
+                        <i class="fas fa-chevron-right sup-module-arrow"></i>
+                    </a>
+
+                    <a class="sup-module-card sup-only-module" href="Datos de Supervisiones.html">
+                        <span class="sup-module-icon tone-indigo">
+                            <i class="fa-solid fa-chart-line"></i>
+                        </span>
+                        <span class="sup-module-body">
+                            <span class="sup-module-title">Revisión de Supervisiones</span>
+                            <span class="sup-module-desc">Indicadores, historial, duración y mapa de visitas</span>
+                        </span>
+                        <i class="fas fa-chevron-right sup-module-arrow"></i>
+                    </a>
+
+                    <a class="sup-module-card" id="menuItemEditorConfig" href="Editor de Configuración.html" style="display:none;">
+                        <span class="sup-module-icon tone-slate">
+                            <i class="fa-solid fa-sliders"></i>
+                        </span>
+                        <span class="sup-module-body">
+                            <span class="sup-module-title">Editor de Configuración</span>
+                            <span class="sup-module-desc">Proyectos, áreas, preguntas y filtros en vivo</span>
+                        </span>
+                        <i class="fas fa-chevron-right sup-module-arrow"></i>
+                    </a>
+
+                    <a class="sup-module-card" id="menuItemGestionEmpleados" href="Gestión de Empleados.html" style="display:none;">
+                        <span class="sup-module-icon tone-teal">
+                            <i class="fa-solid fa-users-gear"></i>
+                        </span>
+                        <span class="sup-module-body">
+                            <span class="sup-module-title">Gestión de Empleados</span>
+                            <span class="sup-module-desc">Personal global por proyecto, asistencia, planilla y desempeño</span>
+                        </span>
+                        <i class="fas fa-chevron-right sup-module-arrow"></i>
+                    </a>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- ==================== MODAL CUENTA Y SEGURIDAD ==================== -->
+    <div class="cuenta-backdrop" id="cuentaModalBackdrop" onclick="cerrarModalCuenta()"></div>
+    <div class="cuenta-dialog-wrap" id="cuentaModalWrap" role="dialog" aria-modal="true" aria-labelledby="cuentaModalTitulo">
+        <div class="cuenta-dialog" onclick="event.stopPropagation()">
+            <div class="cuenta-header">
+                <h3 id="cuentaModalTitulo">Cuenta y seguridad</h3>
+                <button type="button" class="cuenta-close-btn" onclick="cerrarModalCuenta()" aria-label="Cerrar">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <div class="cuenta-tabs" role="tablist" aria-label="Secciones de cuenta">
+                <button type="button" class="cuenta-tab active" role="tab" aria-selected="true" data-cuenta-tab="cuenta" onclick="cambiarTabCuenta('cuenta')">
+                    <i class="fas fa-user"></i><span>Cuenta</span>
+                </button>
+                <button type="button" class="cuenta-tab" role="tab" aria-selected="false" data-cuenta-tab="seguridad" onclick="cambiarTabCuenta('seguridad')">
+                    <i class="fas fa-shield-halved"></i><span>Seguridad</span>
+                </button>
+                <button type="button" class="cuenta-tab" role="tab" aria-selected="false" id="cuentaTabBtnAdmin" data-cuenta-tab="admin" onclick="cambiarTabCuenta('admin')" style="display:none;">
+                    <i class="fas fa-sliders"></i><span>Admin</span>
+                </button>
+                <button type="button" class="cuenta-tab" role="tab" aria-selected="false" id="cuentaTabBtnFirebase" data-cuenta-tab="firebase" onclick="cambiarTabCuenta('firebase')" style="display:none;">
+                    <i class="fas fa-fire"></i><span>Firebase</span>
+                </button>
+            </div>
+
+            <div class="cuenta-panels">
+                <!-- TAB 1: CUENTA Y APARIENCIA -->
+                <div class="cuenta-panel active" id="cuentaPanel-cuenta" role="tabpanel">
+                    <div class="cuenta-profile">
+                        <button type="button" class="cuenta-avatar-picker" id="btnAvatarPicker" onclick="accionClickFotoPerfil()" title="Ver foto de perfil" aria-label="Ver foto de perfil">
+                            <div class="cuenta-profile-avatar" id="cuentaModalAvatar">US</div>
+                            <span class="cuenta-avatar-cam" onclick="event.stopPropagation(); abrirSelectorFotoPerfil();" title="Cambiar foto de perfil" role="button" tabindex="0"><i class="fas fa-camera"></i></span>
+                        </button>
+                        <input type="file" id="inputFotoPerfilSup" accept="image/*" style="display:none;">
+                        <div class="cuenta-profile-info">
+                            <div class="cuenta-profile-name" id="cuentaModalNombre">—</div>
+                            <div class="cuenta-profile-role">
+                                <span class="cuenta-role-dot" aria-hidden="true"></span>
+                                <span id="cuentaModalRol">Sesión activa</span>
+                            </div>
+                            <div class="cuenta-profile-email" id="cuentaModalEmail"></div>
+                            <div class="cuenta-photo-actions">
+                                <button type="button" class="cuenta-photo-link" id="btnCambiarFotoPerfil" onclick="abrirSelectorFotoPerfil()">
+                                    <i class="fas fa-camera"></i><span>Cambiar foto</span>
+                                </button>
+                                <button type="button" class="cuenta-photo-link is-remove" id="btnQuitarFotoPerfil" onclick="quitarFotoPerfil()" style="display:none;">
+                                    <i class="fas fa-trash-alt"></i><span>Quitar</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="cuenta-section">
+                        <div class="cuenta-section-title">Apariencia</div>
+                        <div class="cuenta-gps-row">
+                            <div class="cuenta-gps-text">
+                                <div class="cuenta-gps-title">
+                                    <i class="fas fa-moon" style="color:var(--sup-brand);"></i>
+                                    <span>Modo oscuro</span>
+                                </div>
+                                <div class="cuenta-gps-desc" id="pbThemeDarkDesc">Aplica en todo el módulo de Supervisión.</div>
+                            </div>
+                            <label class="cuenta-switch" aria-label="Activar o desactivar modo oscuro">
+                                <input type="checkbox" id="pbThemeDarkToggle">
+                                <span class="cuenta-switch-track"></span>
+                                <span class="cuenta-switch-knob"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 2: SEGURIDAD Y SESIÓN -->
+                <div class="cuenta-panel" id="cuentaPanel-seguridad" role="tabpanel">
+                    <div class="cuenta-section">
+                        <div class="cuenta-section-title">Seguridad y sesión</div>
+                        <div class="cuenta-actions-list">
+                            <button type="button" class="cuenta-row-btn" onclick="accionCambiarPassword()">
+                                <span class="cuenta-row-icon"><i class="fas fa-key"></i></span>
+                                <span class="cuenta-row-copy">
+                                    <div class="cuenta-row-title">Cambiar contraseña</div>
+                                    <div class="cuenta-row-sub">Actualiza tu clave de acceso</div>
+                                </span>
+                                <i class="fas fa-chevron-right cuenta-row-chevron"></i>
+                            </button>
+
+                            <button type="button" class="cuenta-row-btn is-danger" onclick="accionCerrarSesion()">
+                                <span class="cuenta-row-icon"><i class="fas fa-right-from-bracket"></i></span>
+                                <span class="cuenta-row-copy">
+                                    <div class="cuenta-row-title">Cerrar sesión</div>
+                                    <div class="cuenta-row-sub">Salir de este dispositivo</div>
+                                </span>
+                                <i class="fas fa-chevron-right cuenta-row-chevron"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 3: ADMINISTRACIÓN (SOLO ADMIN) -->
+                <div class="cuenta-panel" id="cuentaPanel-admin" role="tabpanel">
+                    <div class="cuenta-section" id="cuentaSeccionAdmin">
+                        <div class="cuenta-section-title">Control operativo</div>
+
+                        <div class="cuenta-gps-row">
+                            <div class="cuenta-gps-text">
+                                <div class="cuenta-gps-title">
+                                    <i class="fas fa-location-crosshairs" style="color:var(--sup-brand);"></i>
+                                    <span>Geocerca obligatoria en reportes</span>
+                                </div>
+                                <div class="cuenta-gps-state" id="pbAdminGeoState">Consultando...</div>
+                                <div class="cuenta-gps-desc" id="pbAdminGeoDesc">Cargando configuración actual...</div>
+                            </div>
+                            <label class="cuenta-switch" aria-label="Activar o desactivar geocerca obligatoria">
+                                <input type="checkbox" id="pbAdminGeoToggle" disabled>
+                                <span class="cuenta-switch-track"></span>
+                                <span class="cuenta-switch-knob"></span>
+                            </label>
+                        </div>
+
+                        <div class="cuenta-actions-list" style="margin-top:10px;">
+                            <button type="button" class="cuenta-row-btn" onclick="accionGestionSupervisores()">
+                                <span class="cuenta-row-icon"><i class="fas fa-users-cog"></i></span>
+                                <span class="cuenta-row-copy">
+                                    <div class="cuenta-row-title">Gestionar Accesos</div>
+                                    <div class="cuenta-row-sub">Altas, correos autorizados, roles y estados</div>
+                                </span>
+                                <i class="fas fa-chevron-right cuenta-row-chevron"></i>
+                            </button>
+
+                            <button type="button" class="cuenta-row-btn" onclick="accionGestionClientes()">
+                                <span class="cuenta-row-icon"><i class="fas fa-building-user"></i></span>
+                                <span class="cuenta-row-copy">
+                                    <div class="cuenta-row-title">Gestionar clientes (Portal)</div>
+                                    <div class="cuenta-row-sub">Accesos por proyecto / ubicación con cualquier correo</div>
+                                </span>
+                                <i class="fas fa-chevron-right cuenta-row-chevron"></i>
+                            </button>
+
+                            <button type="button" class="cuenta-row-btn" onclick="accionGestionCapitalHumano()">
+                                <span class="cuenta-row-icon"><i class="fas fa-user-tie"></i></span>
+                                <span class="cuenta-row-copy">
+                                    <div class="cuenta-row-title">Gestionar Capital Humano</div>
+                                    <div class="cuenta-row-sub">Cuentas con consulta en Gestión de Empleados por proyecto</div>
+                                </span>
+                                <i class="fas fa-chevron-right cuenta-row-chevron"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 4: CONSUMO DIARIO DE FIREBASE (SOLO ADMIN) -->
+                <div class="cuenta-panel" id="cuentaPanel-firebase" role="tabpanel">
+                    <div class="cuenta-section">
+                        <div class="cuenta-quota-card" id="pbAdminQuotaCard">
+                            <div class="cuenta-quota-head">
+                                <div class="cuenta-quota-title-wrap">
+                                    <span class="cuenta-quota-icon"><i class="fas fa-fire"></i></span>
+                                    <div>
+                                        <div class="cuenta-quota-title">Consumo global del equipo (hoy)</div>
+                                        <div class="cuenta-quota-sub" id="pbQuotaSub">Consultando consumo de hoy...</div>
+                                    </div>
+                                </div>
+                                <button type="button" class="cuenta-quota-refresh" id="btnRefrescarQuota" onclick="cargarConsumoFirebaseModal(true)" title="Actualizar consumo global">
+                                    <i class="fas fa-rotate" id="iconRefrescarQuota"></i>
+                                </button>
+                            </div>
+
+                            <div class="cuenta-quota-metric">
+                                <div class="cuenta-quota-row">
+                                    <span class="cuenta-quota-label">Lecturas del equipo hoy</span>
+                                    <span class="cuenta-quota-nums" id="pbQuotaReadsVal">— <span>/ 50,000</span></span>
+                                </div>
+                                <div class="cuenta-quota-bar">
+                                    <div class="cuenta-quota-fill is-ok" id="pbQuotaReadsBar"></div>
+                                </div>
+                            </div>
+
+                            <div class="cuenta-quota-metric">
+                                <div class="cuenta-quota-row">
+                                    <span class="cuenta-quota-label">Escrituras / borrados hoy</span>
+                                    <span class="cuenta-quota-nums" id="pbQuotaWritesVal">— <span>/ 20,000</span></span>
+                                </div>
+                                <div class="cuenta-quota-bar">
+                                    <div class="cuenta-quota-fill is-ok" id="pbQuotaWritesBar"></div>
+                                </div>
+                            </div>
+
+                            <div class="cuenta-quota-split">
+                                <div class="cuenta-quota-mini">
+                                    <div class="cuenta-quota-mini-lbl">Solo este dispositivo</div>
+                                    <div class="cuenta-quota-mini-val" id="pbQuotaLocalSplit">—</div>
+                                </div>
+                                <div class="cuenta-quota-mini">
+                                    <div class="cuenta-quota-mini-lbl">Ahorro por caché (equipo)</div>
+                                    <div class="cuenta-quota-mini-val" id="pbQuotaCacheTxt">—</div>
+                                </div>
+                            </div>
+
+                            <div class="cuenta-quota-foot">
+                                <span id="pbQuotaResetTxt">Reinicio en <strong>—</strong></span>
+                                <span>Corte hora Pacífico</span>
+                            </div>
+
+                            <div class="cuenta-quota-note" id="pbQuotaNote">
+                                Resumen del consumo diario acumulado por el equipo en el módulo de Supervisión. Para ver las métricas oficiales completas del proyecto, abre la consola de Firebase.
+                            </div>
+
+                            <a id="pbQuotaConsoleLink" class="cuenta-quota-console-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">
+                                <i class="fas fa-arrow-up-right-from-square"></i>
+                                <span>Ver consumo oficial en Firebase Console</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+    document.addEventListener('contextmenu', function(e) {
+        e.preventDefault();
+    });
+
+    function obtenerIniciales(nombre) {
+        const partes = String(nombre || '').trim().split(/\s+/).filter(Boolean);
+        if (!partes.length) return 'US';
+        if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+        return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+    }
+
+    function pintarAvatarElemento(el, nombre, photoUrl) {
+        if (!el) return;
+        const iniciales = obtenerIniciales(nombre);
+        const url = String(photoUrl || '').trim();
+        if (url && /^https?:\/\//i.test(url)) {
+            el.innerHTML = '';
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = nombre || 'Foto de perfil';
+            img.referrerPolicy = 'no-referrer';
+            img.onerror = () => {
+                el.textContent = iniciales;
+            };
+            el.appendChild(img);
+        } else {
+            el.textContent = iniciales;
+        }
+    }
+
+    function aplicarTemaSupervision(esOscuro, persistir = true) {
+        const d = document.documentElement;
+        if (esOscuro) {
+            d.classList.add('modo-oscuro');
+            d.style.backgroundColor = '#0b1220';
+            d.style.colorScheme = 'dark';
+        } else {
+            d.classList.remove('modo-oscuro');
+            d.style.backgroundColor = '';
+            d.style.colorScheme = 'light';
+        }
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', esOscuro ? '#0f172a' : '#1d4ed8');
+        if (persistir) {
+            try { localStorage.setItem('pibrisa_theme', esOscuro ? 'oscuro' : 'claro'); } catch (e) {}
+        }
+        const chk = document.getElementById('pbThemeDarkToggle');
+        if (chk) chk.checked = Boolean(esOscuro);
+        const desc = document.getElementById('pbThemeDarkDesc');
+        if (desc) desc.textContent = esOscuro ? 'Activado en todo el módulo de Supervisión.' : 'Tema claro activo en todo el módulo.';
+    }
+
+    let _subiendoFotoPerfil = false;
+
+    function actualizarBotonesFotoModal(photoUrl, cargando = false) {
+        const btnPicker = document.getElementById('btnAvatarPicker');
+        const btnCambiar = document.getElementById('btnCambiarFotoPerfil');
+        const btnQuitar = document.getElementById('btnQuitarFotoPerfil');
+        const tieneFoto = Boolean(String(photoUrl || '').trim());
+        if (btnPicker) btnPicker.disabled = Boolean(cargando);
+        if (btnCambiar) {
+            btnCambiar.disabled = Boolean(cargando);
+            btnCambiar.innerHTML = cargando
+                ? '<i class="fas fa-spinner fa-spin"></i><span>Guardando...</span>'
+                : `<i class="fas fa-camera"></i><span>${tieneFoto ? 'Cambiar foto' : 'Agregar foto'}</span>`;
+        }
+        if (btnQuitar) {
+            btnQuitar.disabled = Boolean(cargando);
+            btnQuitar.style.display = tieneFoto ? 'inline-flex' : 'none';
+        }
+    }
+
+    function accionClickFotoPerfil() {
+        if (_subiendoFotoPerfil || !window.SUPERVISION_AUTH) return;
+        const sesion = window.SUPERVISION_AUTH.getSession();
+        const url = String((sesion && sesion.photoUrl) || '').trim();
+        if (url && typeof window.SUPERVISION_AUTH.abrirVistaPreviaFotoPerfil === 'function') {
+            const nombreMostrar = (sesion && sesion.role === 'admin')
+                ? (sesion.displayName || 'Administrador')
+                : ((sesion && sesion.supervisor) || (sesion && sesion.role === 'capital_humano' ? 'Capital Humano' : 'Supervisor'));
+            window.SUPERVISION_AUTH.abrirVistaPreviaFotoPerfil(url, nombreMostrar);
+            return;
+        }
+        abrirSelectorFotoPerfil();
+    }
+
+    function abrirSelectorFotoPerfil() {
+        if (_subiendoFotoPerfil) return;
+        const inp = document.getElementById('inputFotoPerfilSup');
+        if (inp) {
+            inp.value = '';
+            inp.click();
+        }
+    }
+
+    async function quitarFotoPerfil() {
+        if (_subiendoFotoPerfil || !window.SUPERVISION_FB || !window.SUPERVISION_AUTH) return;
+        const sesion = window.SUPERVISION_AUTH.getSession();
+        if (!sesion) return;
+        _subiendoFotoPerfil = true;
+        actualizarBotonesFotoModal(sesion.photoUrl, true);
+        try {
+            await window.SUPERVISION_FB.actualizarFotoPerfil('');
+            const updated = window.SUPERVISION_AUTH.updateSessionPhotoUrl('');
+            const nombreMostrar = (updated && updated.role === 'admin')
+                ? (updated.displayName || 'Administrador')
+                : ((updated && updated.supervisor) || (updated && updated.role === 'capital_humano' ? 'Capital Humano' : 'Supervisor'));
+            pintarAvatarElemento(document.getElementById('cuentaModalAvatar'), nombreMostrar, '');
+            pintarAvatarElemento(document.getElementById('btnSupAvatar'), nombreMostrar, '');
+            actualizarBotonesFotoModal('', false);
+            if (window.Swal) {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Foto de perfil eliminada',
+                    toast: true, position: 'top-end', showConfirmButton: false, timer: 2000
+                });
+            }
+        } catch (err) {
+            console.error('Error quitando foto de perfil:', err);
+            actualizarBotonesFotoModal(sesion.photoUrl, false);
+            if (window.Swal) {
+                Swal.fire('Error', err?.message || 'No se pudo quitar la foto de perfil.', 'error');
+            }
+        } finally {
+            _subiendoFotoPerfil = false;
+        }
+    }
+
+    // ==================== LOGIN GATE ====================
+    function mostrarErrorGate(msg) {
+        const el = document.getElementById('gateErrorMsg');
+        const ok = document.getElementById('gateSuccessMsg');
+        if (ok) { ok.textContent = ''; ok.style.display = 'none'; }
+        if (!el) return;
+        el.textContent = msg;
+        el.style.display = 'block';
+    }
+
+    function mostrarExitoGate(msg) {
+        const ok = document.getElementById('gateSuccessMsg');
+        const el = document.getElementById('gateErrorMsg');
+        if (el) { el.textContent = ''; el.style.display = 'none'; }
+        if (!ok) return;
+        ok.textContent = msg;
+        ok.style.display = 'block';
+    }
+
+    function ocultarMensajesGate() {
+        const el = document.getElementById('gateErrorMsg');
+        const ok = document.getElementById('gateSuccessMsg');
+        if (el) { el.textContent = ''; el.style.display = 'none'; }
+        if (ok) { ok.textContent = ''; ok.style.display = 'none'; }
+    }
+
+    function togglePassGate() {
+        const inp = document.getElementById('gatePassInput');
+        const btn = document.getElementById('gateTogglePass');
+        if (!inp || !btn) return;
+        const mostrar = inp.type === 'password';
+        inp.type = mostrar ? 'text' : 'password';
+        btn.innerHTML = mostrar ? '<i class="fas fa-eye-slash"></i>' : '<i class="fas fa-eye"></i>';
+    }
+
+    async function restablecerPassDesdeGate() {
+        ocultarMensajesGate();
+        const email = (document.getElementById('gateEmailInput')?.value || '').trim();
+        if (!email || !email.includes('@')) {
+            mostrarErrorGate('Escribe primero tu correo electrónico arriba para enviarte el enlace de recuperación.');
+            document.getElementById('gateEmailInput')?.focus();
+            return;
+        }
+        const btn = document.getElementById('gateBtnForgot');
+        if (btn) btn.disabled = true;
+        try {
+            await window.SUPERVISION_AUTH.restablecerPasswordCorreo(email);
+            mostrarExitoGate(`Enviamos un enlace de recuperación a ${email}. Revisa tu bandeja de entrada o Spam.`);
+        } catch (err) {
+            mostrarErrorGate(err?.message || 'No se pudo enviar el correo de recuperación.');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function enviarFormularioGate(ev) {
+        ev.preventDefault();
+        ocultarMensajesGate();
+        const email = (document.getElementById('gateEmailInput')?.value || '').trim();
+        const password = document.getElementById('gatePassInput')?.value || '';
+
+        if (!email || !email.includes('@')) {
+            mostrarErrorGate('Ingresa tu correo electrónico (ej. usuario@grupomacdel.com).');
+            document.getElementById('gateEmailInput')?.focus();
+            return;
+        }
+        if (password.length < 6) {
+            mostrarErrorGate('La contraseña debe tener al menos 6 caracteres.');
+            document.getElementById('gatePassInput')?.focus();
+            return;
+        }
+
+        const btnSubmit = document.getElementById('gateBtnSubmit');
+        if (btnSubmit) {
+            btnSubmit.disabled = true;
+            btnSubmit.innerHTML = '<i class="fas fa-spinner fa-spin"></i><span>Ingresando...</span>';
+        }
+
+        try {
+            const nueva = await window.SUPERVISION_AUTH.iniciarSesionCorreo({ email, password });
+            if (nueva) {
+                sincronizarEstadoSesionMenu(true);
+                if (window.Swal) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: nueva.role === 'admin' ? 'Modo Administrador activo' : 'Bienvenido, ' + nueva.supervisor,
+                        toast: true, position: 'top-end', showConfirmButton: false, timer: 2200
+                    });
+                }
+            }
+        } catch (err) {
+            if (err && err.esCuentaCliente) {
+                const el = document.getElementById('gateErrorMsg');
+                const ok = document.getElementById('gateSuccessMsg');
+                if (ok) { ok.textContent = ''; ok.style.display = 'none'; }
+                if (el) {
+                    const safeTxt = String(err.message || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    el.innerHTML = `${safeTxt}<div style="margin-top:8px;"><a href="Portal de Clientes.html" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:#1d4ed8;color:#fff;font-weight:700;font-size:0.78rem;text-decoration:none;"><i class="fas fa-arrow-up-right-from-square"></i><span>Abrir Portal de Clientes</span></a></div>`;
+                    el.style.display = 'block';
+                }
+            } else {
+                mostrarErrorGate(err?.message || 'No se pudo iniciar sesión.');
+            }
+        } finally {
+            if (btnSubmit) {
+                btnSubmit.disabled = false;
+                btnSubmit.innerHTML = '<i class="fas fa-sign-in-alt"></i><span>Ingresar</span>';
+            }
+        }
+    }
+
+    // ==================== MODAL CUENTA Y SEGURIDAD ====================
+    function pintarEstadoGeoModal(activo, cargando = false, extra = '') {
+        const chk = document.getElementById('pbAdminGeoToggle');
+        const stateEl = document.getElementById('pbAdminGeoState');
+        const descEl = document.getElementById('pbAdminGeoDesc');
+        if (chk) {
+            chk.checked = Boolean(activo);
+            chk.disabled = Boolean(cargando);
+        }
+        if (stateEl) {
+            stateEl.classList.toggle('is-on', Boolean(activo) && !cargando);
+            if (cargando) stateEl.textContent = 'Guardando cambios...';
+            else stateEl.textContent = activo ? 'Activada · Exige estar dentro del radio' : 'Desactivada · Solo registro y distancia';
+        }
+        if (descEl) {
+            const base = activo
+                ? 'Exige estar dentro de la geocerca al iniciar y enviar el reporte. Si un sitio no tiene geocerca configurada, funciona sin bloqueo.'
+                : 'No bloquea el reporte, pero registra la ubicación de inicio/envío y la distancia a la geocerca.';
+            descEl.textContent = extra ? `${base} (${extra})` : base;
+        }
+    }
+
+    let _cuentaTabActual = 'cuenta';
+    let _gpsModalCargado = false;
+
+    function cargarEstadoGpsEnModal() {
+        const sesion = window.SUPERVISION_AUTH ? window.SUPERVISION_AUTH.getSession() : null;
+        if (!sesion || sesion.role !== 'admin') return;
+        if (!window.SUPERVISION_FB || typeof window.SUPERVISION_FB.obtenerPoliticaGps !== 'function') return;
+
+        const cachedPol = typeof window.SUPERVISION_FB.leerCachePoliticaGps === 'function'
+            ? window.SUPERVISION_FB.leerCachePoliticaGps()
+            : null;
+        if (cachedPol) {
+            pintarEstadoGeoModal(Boolean(cachedPol.geocercaObligatoria), false);
+        } else {
+            pintarEstadoGeoModal(false, true);
+        }
+        if (_gpsModalCargado && cachedPol) return;
+        _gpsModalCargado = true;
+        window.SUPERVISION_FB.obtenerPoliticaGps(false).then((pol) => {
+            const info = pol && pol.updatedBy ? `Último cambio: ${pol.updatedBy}` : '';
+            pintarEstadoGeoModal(Boolean(pol && pol.geocercaObligatoria), false, info);
+        }).catch(() => {
+            pintarEstadoGeoModal(Boolean(cachedPol && cachedPol.geocercaObligatoria), false);
+        });
+    }
+
+    function cambiarTabCuenta(tabId) {
+        const sesion = window.SUPERVISION_AUTH ? window.SUPERVISION_AUTH.getSession() : null;
+        const esAdmin = Boolean(sesion && sesion.role === 'admin');
+        const permitidos = esAdmin ? ['cuenta', 'seguridad', 'admin', 'firebase'] : ['cuenta', 'seguridad'];
+        const destino = permitidos.includes(tabId) ? tabId : 'cuenta';
+        _cuentaTabActual = destino;
+
+        document.querySelectorAll('.cuenta-tab[data-cuenta-tab]').forEach((btn) => {
+            const activo = btn.getAttribute('data-cuenta-tab') === destino;
+            btn.classList.toggle('active', activo);
+            btn.setAttribute('aria-selected', activo ? 'true' : 'false');
+        });
+        document.querySelectorAll('.cuenta-panel').forEach((panel) => {
+            panel.classList.toggle('active', panel.id === `cuentaPanel-${destino}`);
+        });
+
+        if (destino === 'admin' && esAdmin) {
+            cargarEstadoGpsEnModal();
+        } else if (destino === 'firebase' && esAdmin) {
+            cargarConsumoFirebaseModal(false);
+        }
+    }
+
+    function abrirModalCuenta(tabInicial = 'cuenta') {
+        if (!window.SUPERVISION_AUTH) return;
+        const sesion = window.SUPERVISION_AUTH.getSession();
+        if (!sesion) {
+            sincronizarEstadoSesionMenu();
+            return;
+        }
+
+        const esAdmin = sesion.role === 'admin';
+        const esCH = sesion.role === 'capital_humano';
+        const nombreMostrar = esAdmin
+            ? (sesion.displayName || 'Administrador')
+            : (sesion.supervisor || (esCH ? 'Capital Humano' : 'Supervisor'));
+
+        const avatarEl = document.getElementById('cuentaModalAvatar');
+        const nombreEl = document.getElementById('cuentaModalNombre');
+        const rolEl = document.getElementById('cuentaModalRol');
+        const emailEl = document.getElementById('cuentaModalEmail');
+        const tabBtnAdmin = document.getElementById('cuentaTabBtnAdmin');
+        const tabBtnFirebase = document.getElementById('cuentaTabBtnFirebase');
+        const btnCam = document.querySelector('.cuenta-avatar-cam');
+        const photoActions = document.querySelector('.cuenta-photo-actions');
+
+        if (avatarEl) {
+            pintarAvatarElemento(avatarEl, nombreMostrar, sesion.photoUrl || '');
+            avatarEl.classList.toggle('is-admin', esAdmin);
+        }
+        if (btnCam) btnCam.style.display = '';
+        if (photoActions) photoActions.style.display = '';
+        actualizarBotonesFotoModal(sesion.photoUrl || '', _subiendoFotoPerfil);
+        aplicarTemaSupervision(document.documentElement.classList.contains('modo-oscuro'), false);
+        if (nombreEl) nombreEl.textContent = nombreMostrar;
+        if (rolEl) rolEl.textContent = esAdmin ? 'Administrador' : (esCH ? 'Capital Humano' : 'Supervisor');
+        if (emailEl) {
+            emailEl.textContent = sesion.email || '';
+            emailEl.style.display = sesion.email ? 'block' : 'none';
+        }
+        if (tabBtnAdmin) tabBtnAdmin.style.display = esAdmin ? 'inline-flex' : 'none';
+        if (tabBtnFirebase) tabBtnFirebase.style.display = esAdmin ? 'inline-flex' : 'none';
+
+        cambiarTabCuenta(tabInicial);
+
+        document.getElementById('cuentaModalBackdrop')?.classList.add('open');
+        document.getElementById('cuentaModalWrap')?.classList.add('open');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function pintarBarraConsumo(fillEl, pct) {
+        if (!fillEl) return;
+        const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+        fillEl.style.width = `${clamped > 0 ? Math.max(2, clamped) : 0}%`;
+        fillEl.classList.remove('is-ok', 'is-warn', 'is-danger');
+        if (clamped >= 80) fillEl.classList.add('is-danger');
+        else if (clamped >= 55) fillEl.classList.add('is-warn');
+        else fillEl.classList.add('is-ok');
+    }
+
+    async function cargarConsumoFirebaseModal(forzarRed = false) {
+        if (!window.SUPERVISION_FB || typeof window.SUPERVISION_FB.obtenerResumenConsumoFirebase !== 'function') return;
+        const btn = document.getElementById('btnRefrescarQuota');
+        const icon = document.getElementById('iconRefrescarQuota');
+        const subEl = document.getElementById('pbQuotaSub');
+        if (btn) btn.disabled = true;
+        if (icon) icon.classList.add('fa-spin');
+        if (subEl && forzarRed) subEl.textContent = 'Consultando consumo global...';
+
+        try {
+            const res = await window.SUPERVISION_FB.obtenerResumenConsumoFirebase(forzarRed);
+            if (!res || !res.totales) return;
+
+            const fmt = (n) => Number(n || 0).toLocaleString('es-HN');
+            const reads = res.totales.lecturas || 0;
+            const writes = res.totales.escriturasTotales || 0;
+            const limR = (res.limites && res.limites.lecturas) || 50000;
+            const limW = (res.limites && res.limites.escrituras) || 20000;
+            const pctR = Math.min(100, (reads / limR) * 100);
+            const pctW = Math.min(100, (writes / limW) * 100);
+
+            const rValEl = document.getElementById('pbQuotaReadsVal');
+            const wValEl = document.getElementById('pbQuotaWritesVal');
+            if (rValEl) rValEl.innerHTML = `${fmt(reads)} <span>/ ${fmt(limR)} (${pctR.toFixed(1)}%)</span>`;
+            if (wValEl) wValEl.innerHTML = `${fmt(writes)} <span>/ ${fmt(limW)} (${pctW.toFixed(1)}%)</span>`;
+
+            pintarBarraConsumo(document.getElementById('pbQuotaReadsBar'), pctR);
+            pintarBarraConsumo(document.getElementById('pbQuotaWritesBar'), pctW);
+
+            const localSplitEl = document.getElementById('pbQuotaLocalSplit');
+            if (localSplitEl) {
+                const locR = res.local ? (res.local.lecturas || 0) : 0;
+                const locW = res.local ? (res.local.escriturasTotales || 0) : 0;
+                localSplitEl.textContent = `${fmt(locR)} lect. · ${fmt(locW)} escr.`;
+            }
+
+            const cacheEl = document.getElementById('pbQuotaCacheTxt');
+            if (cacheEl) {
+                cacheEl.textContent = `${fmt(res.totales.ahorroCache || 0)} ops ahorradas`;
+            }
+
+            const mins = Number(res.minutosHastaReinicio || 0);
+            const hh = Math.floor(mins / 60);
+            const mm = mins % 60;
+            const resetEl = document.getElementById('pbQuotaResetTxt');
+            if (resetEl) {
+                resetEl.innerHTML = `Reinicio en <strong>${hh}h ${String(mm).padStart(2, '0')}m</strong>`;
+            }
+
+            if (subEl) {
+                const origenTxt = res.fuente === 'local' ? 'Sin conexión (solo local)' : 'Todos los dispositivos';
+                subEl.textContent = `${origenTxt} · Corte ${res.fecha}`;
+            }
+
+            const consoleLink = document.getElementById('pbQuotaConsoleLink');
+            if (consoleLink) {
+                if (res.consoleUrl) {
+                    consoleLink.href = res.consoleUrl;
+                    consoleLink.style.display = 'flex';
+                } else {
+                    consoleLink.style.display = 'none';
+                }
+            }
+        } catch (err) {
+            if (subEl) subEl.textContent = 'No se pudo consultar el consumo';
+        } finally {
+            if (btn) btn.disabled = false;
+            setTimeout(() => { if (icon) icon.classList.remove('fa-spin'); }, 260);
+        }
+    }
+
+    function cerrarModalCuenta() {
+        document.getElementById('cuentaModalBackdrop')?.classList.remove('open');
+        document.getElementById('cuentaModalWrap')?.classList.remove('open');
+        document.body.style.overflow = '';
+    }
+
+    document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') {
+            const wrap = document.getElementById('cuentaModalWrap');
+            if (wrap && wrap.classList.contains('open')) cerrarModalCuenta();
+        }
+    });
+
+    document.getElementById('pbAdminGeoToggle')?.addEventListener('change', async function () {
+        const sesion = window.SUPERVISION_AUTH ? window.SUPERVISION_AUTH.getSession() : null;
+        if (!sesion || sesion.role !== 'admin') return;
+        const nuevoValor = this.checked;
+        pintarEstadoGeoModal(nuevoValor, true);
+        try {
+            const actor = sesion.displayName || sesion.supervisor || sesion.email || 'Administrador';
+            const resPol = await window.SUPERVISION_FB.guardarPoliticaGps({
+                gpsObligatorio: false,
+                geocercaObligatoria: nuevoValor
+            }, actor);
+            pintarEstadoGeoModal(resPol.geocercaObligatoria, false, `Actualizado por ${resPol.updatedBy}`);
+        } catch (err) {
+            console.error('Error actualizando política de geocerca:', err);
+            pintarEstadoGeoModal(!nuevoValor, false, 'No se pudo guardar');
+        }
+    });
+
+    document.getElementById('pbThemeDarkToggle')?.addEventListener('change', function () {
+        aplicarTemaSupervision(this.checked, true);
+    });
+
+    document.getElementById('inputFotoPerfilSup')?.addEventListener('change', async function () {
+        const file = this.files && this.files[0];
+        this.value = '';
+        if (!file || _subiendoFotoPerfil || !window.SUPERVISION_FB || !window.SUPERVISION_AUTH) return;
+        const sesion = window.SUPERVISION_AUTH.getSession();
+        if (!sesion) return;
+
+        _subiendoFotoPerfil = true;
+        actualizarBotonesFotoModal(sesion.photoUrl || '', true);
+        try {
+            const res = await window.SUPERVISION_FB.subirYGuardarFotoPerfil(file);
+            const nuevaUrl = (res && res.photoUrl) || '';
+            const updated = window.SUPERVISION_AUTH.updateSessionPhotoUrl(nuevaUrl);
+            const nombreMostrar = (updated && updated.role === 'admin')
+                ? (updated.displayName || 'Administrador')
+                : ((updated && updated.supervisor) || (updated && updated.role === 'capital_humano' ? 'Capital Humano' : 'Supervisor'));
+            pintarAvatarElemento(document.getElementById('cuentaModalAvatar'), nombreMostrar, nuevaUrl);
+            pintarAvatarElemento(document.getElementById('btnSupAvatar'), nombreMostrar, nuevaUrl);
+            actualizarBotonesFotoModal(nuevaUrl, false);
+            if (window.Swal) {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Foto de perfil actualizada',
+                    toast: true, position: 'top-end', showConfirmButton: false, timer: 2200
+                });
+            }
+        } catch (err) {
+            console.error('Error actualizando foto de perfil:', err);
+            actualizarBotonesFotoModal(sesion.photoUrl || '', false);
+            if (window.Swal) {
+                Swal.fire('Error', err?.message || 'No se pudo subir tu foto de perfil.', 'error');
+            }
+        } finally {
+            _subiendoFotoPerfil = false;
+        }
+    });
+
+    async function accionGestionSupervisores() {
+        cerrarModalCuenta();
+        if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.abrirModalGestionSupervisores === 'function') {
+            await window.SUPERVISION_AUTH.abrirModalGestionSupervisores();
+        }
+    }
+
+    async function accionGestionClientes() {
+        cerrarModalCuenta();
+        if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.abrirModalGestionClientes === 'function') {
+            await window.SUPERVISION_AUTH.abrirModalGestionClientes();
+        }
+    }
+
+    async function accionGestionCapitalHumano() {
+        cerrarModalCuenta();
+        if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.abrirModalGestionCapitalHumano === 'function') {
+            await window.SUPERVISION_AUTH.abrirModalGestionCapitalHumano();
+        }
+    }
+
+    async function accionCambiarPassword() {
+        cerrarModalCuenta();
+        if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.abrirModalCambiarPassword === 'function') {
+            await window.SUPERVISION_AUTH.abrirModalCambiarPassword();
+        }
+    }
+
+    async function accionCerrarSesion() {
+        cerrarModalCuenta();
+        detenerResumenRapidoMenu(true);
+        const emailIn = document.getElementById('gateEmailInput');
+        const passIn = document.getElementById('gatePassInput');
+        if (emailIn) emailIn.value = '';
+        if (passIn) passIn.value = '';
+        const promesaCierre = (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.cerrarSesionCompleta === 'function')
+            ? window.SUPERVISION_AUTH.cerrarSesionCompleta()
+            : Promise.resolve();
+        sincronizarEstadoSesionMenu(false);
+        try {
+            await promesaCierre;
+        } catch (e) {}
+        sincronizarEstadoSesionMenu(false);
+        if (window.Swal) {
+            Swal.fire({
+                icon: 'info',
+                title: 'Sesión cerrada',
+                toast: true, position: 'top-end', showConfirmButton: false, timer: 2000
+            });
+        }
+    }
+
+    // ==================== RESUMEN RÁPIDO EN TIEMPO REAL ====================
+    let _menuResumenUid = '';
+    let _menuResumenSeq = 0;
+    let _unsubResumenMenu = null;
+    let _menuProgsRaw = [];
+    let _menuHalsRaw = [];
+
+    function detenerResumenRapidoMenu(ocultarCard = true) {
+        _menuResumenSeq++;
+        _menuResumenUid = '';
+        if (typeof _unsubResumenMenu === 'function') {
+            try { _unsubResumenMenu(); } catch (e) {}
+        }
+        _unsubResumenMenu = null;
+        if (ocultarCard) {
+            const card = document.getElementById('menuResumenRapido');
+            if (card) card.style.display = 'none';
+        }
+    }
+
+    function _obtenerHoyIsoLocal() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function _parseFechaIso(str) {
+        if (!str) return '';
+        const s = String(str).trim();
+        if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+        const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+        return '';
+    }
+
+    function _pintarResumenRapidoUI(sesion, data) {
+        const card = document.getElementById('menuResumenRapido');
+        if (!card || !sesion) return;
+        card.style.display = 'block';
+
+        const esAdmin = sesion.role === 'admin';
+        const tituloEl = document.getElementById('resumenRapidoTitulo');
+        const fechaEl = document.getElementById('resumenRapidoFecha');
+        if (tituloEl) {
+            const primerNombre = (sesion.supervisor || '').split(' ')[0] || 'Supervisor';
+            tituloEl.textContent = esAdmin ? 'Resumen global del equipo' : `Resumen de hoy · ${primerNombre}`;
+        }
+        if (fechaEl) {
+            try {
+                const txt = new Date().toLocaleDateString('es-HN', { weekday: 'long', day: '2-digit', month: 'long' });
+                fechaEl.textContent = txt.charAt(0).toUpperCase() + txt.slice(1);
+            } catch (e) {}
+        }
+
+        const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+        setTxt('resumenHoyProg', data.hoyPendientes);
+        setTxt('resumenHoyProgSub', data.hoyRealizadas > 0 ? `${data.hoyRealizadas} realizada${data.hoyRealizadas === 1 ? '' : 's'} hoy` : 'Pendientes hoy');
+        setTxt('resumenPorVencer', data.urgentes);
+        setTxt('resumenPorVencerSub', data.vencidos > 0 ? `${data.vencidos} vencido${data.vencidos === 1 ? '' : 's'}` : 'Próximos 48h');
+        setTxt('resumenActivos', data.activos);
+        setTxt('resumenActivosSub', esAdmin ? 'Equipo completo' : 'Asignados a ti');
+
+        const tileUrg = document.getElementById('tilePorVencer');
+        if (tileUrg) {
+            tileUrg.classList.toggle('is-alert', data.vencidos > 0);
+            tileUrg.classList.toggle('is-warn', data.vencidos === 0 && data.urgentes > 0);
+        }
+
+        const nextEl = document.getElementById('resumenProximaVisita');
+        if (nextEl) {
+            if (data.proximaTexto) {
+                nextEl.style.display = 'flex';
+                nextEl.innerHTML = `<i class="fas fa-clock"></i><span>${data.proximaTexto}</span>`;
+            } else {
+                nextEl.style.display = 'none';
+                nextEl.innerHTML = '';
+            }
+        }
+    }
+
+    function _recalcularResumenMenu(sesion) {
+        const hoyIso = _obtenerHoyIsoLocal();
+        const en48hDate = new Date();
+        en48hDate.setDate(en48hDate.getDate() + 2);
+        const en48hIso = `${en48hDate.getFullYear()}-${String(en48hDate.getMonth() + 1).padStart(2, '0')}-${String(en48hDate.getDate()).padStart(2, '0')}`;
+
+        const progsHoy = _menuProgsRaw.filter(p => p.fechaProgramada === hoyIso && p.estado !== 'Cancelada');
+        const hoyPendientes = progsHoy.filter(p => p.estado === 'Programada');
+        const hoyRealizadas = progsHoy.filter(p => p.estado === 'Realizada').length;
+
+        hoyPendientes.sort((a, b) => String(a.horaProgramada || '').localeCompare(String(b.horaProgramada || '')));
+        let proximaTexto = '';
+        if (hoyPendientes.length > 0) {
+            const p0 = hoyPendientes[0];
+            const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const extra = hoyPendientes.length > 1 ? ` (+${hoyPendientes.length - 1} más hoy)` : '';
+            let supPref = '';
+            if (sesion.role === 'admin' && p0.supervisor) {
+                const avatarHtml = (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.renderAvatarSupervisorHtml === 'function')
+                    ? window.SUPERVISION_AUTH.renderAvatarSupervisorHtml(p0.supervisor, { size: 'xs', showName: false })
+                    : '';
+                supPref = `${avatarHtml ? avatarHtml + ' ' : ''}${esc(p0.supervisor.split(' ')[0])}: `;
+            }
+            const esSupP0 = !p0.tipoActividad || p0.tipoActividad === 'Supervisión';
+            const tituloP0 = esSupP0
+                ? (p0.proyecto || 'Supervisión')
+                : (p0.tipoActividad === 'Otra Actividad' ? (p0.actividadDetalle || 'Otra Actividad') : p0.tipoActividad);
+            const lugarP0 = esSupP0
+                ? (p0.ubicacion ? ' · ' + esc(p0.ubicacion) : '')
+                : (p0.proyecto ? ' · ' + esc(p0.proyecto) + (p0.ubicacion ? ' · ' + esc(p0.ubicacion) : '') : '');
+            proximaTexto = `<strong>Próxima hoy (${esc(p0.horaProgramada || '')}):</strong> ${supPref}${esc(tituloP0)}${lugarP0}${extra}`;
+        }
+
+        const activosList = _menuHalsRaw.filter(h => h.estado !== 'Cerrado');
+        let vencidos = 0;
+        let porVencer = 0;
+        activosList.forEach(h => {
+            const lim = _parseFechaIso(h.fechaLimite);
+            if (!lim) return;
+            if (lim < hoyIso) vencidos++;
+            else if (lim <= en48hIso) porVencer++;
+        });
+
+        const resumen = {
+            hoyPendientes: hoyPendientes.length,
+            hoyRealizadas,
+            vencidos,
+            urgentes: vencidos + porVencer,
+            activos: activosList.length,
+            proximaTexto
+        };
+
+        try {
+            const keyBase = sesion.uid || sesion.role;
+            sessionStorage.setItem(`pibrisa_menu_summary_${keyBase}`, JSON.stringify(resumen));
+            sessionStorage.setItem(`pibrisa_menu_summary_ts_${keyBase}`, String(Date.now()));
+        } catch (e) {}
+        _pintarResumenRapidoUI(sesion, resumen);
+    }
+
+    const MENU_SUMMARY_TTL_MS = 60 * 1000;
+
+    async function iniciarResumenRapidoMenu(sesion, forzarReinicio = false) {
+        if (!sesion || sesion.role === 'capital_humano' || sesion.role === 'cliente' || !window.SUPERVISION_FB) {
+            detenerResumenRapidoMenu(true);
+            return;
+        }
+        const uidKey = `${sesion.uid || ''}_${sesion.role || ''}`;
+        const keyBase = sesion.uid || sesion.role;
+
+        const card = document.getElementById('menuResumenRapido');
+        if (card) card.style.display = 'block';
+
+        // Pintado inmediato desde caché del usuario actual y evitar lecturas si el caché sigue vigente (2 min)
+        let cacheVigente = false;
+        try {
+            const cached = sessionStorage.getItem(`pibrisa_menu_summary_${keyBase}`);
+            const cachedTs = Number(sessionStorage.getItem(`pibrisa_menu_summary_ts_${keyBase}`) || '0');
+            if (cached) {
+                _pintarResumenRapidoUI(sesion, JSON.parse(cached));
+                if (!forzarReinicio && cachedTs > 0 && (Date.now() - cachedTs) < MENU_SUMMARY_TTL_MS) {
+                    cacheVigente = true;
+                }
+            } else {
+                _pintarResumenRapidoUI(sesion, { hoyPendientes: '—', hoyRealizadas: 0, vencidos: 0, urgentes: '—', activos: '—', proximaTexto: '' });
+            }
+        } catch (e) {}
+
+        if (cacheVigente || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+            _menuResumenUid = uidKey;
+            return;
+        }
+
+        detenerResumenRapidoMenu(false);
+        const mySeq = _menuResumenSeq;
+        _menuResumenUid = uidKey;
+
+        try {
+            const user = await window.SUPERVISION_FB.waitForAuthReady();
+            if (mySeq !== _menuResumenSeq || !user) return;
+
+            const res = await window.SUPERVISION_FB.obtenerResumenMenuRapido(sesion);
+            if (mySeq !== _menuResumenSeq || !res) return;
+            _menuProgsRaw = Array.isArray(res.programaciones) ? res.programaciones : [];
+            _menuHalsRaw = Array.isArray(res.hallazgos) ? res.hallazgos : [];
+            _recalcularResumenMenu(sesion);
+        } catch (e) {
+            console.warn('Resumen rápido no disponible temporalmente:', e);
+        }
+    }
+
+    async function refrescarResumenManual() {
+        const sesion = window.SUPERVISION_AUTH ? window.SUPERVISION_AUTH.getSession() : null;
+        if (!sesion || sesion.role === 'capital_humano' || sesion.role === 'cliente' || !window.SUPERVISION_FB) return;
+        const icon = document.getElementById('iconRefrescarResumen');
+        if (icon) icon.classList.add('fa-spin');
+        try {
+            const res = await window.SUPERVISION_FB.obtenerResumenMenuRapido(sesion, { forzarRed: true });
+            if (res) {
+                _menuProgsRaw = Array.isArray(res.programaciones) ? res.programaciones : [];
+                _menuHalsRaw = Array.isArray(res.hallazgos) ? res.hallazgos : [];
+                _recalcularResumenMenu(sesion);
+            }
+        } catch (e) {
+            console.warn('No se pudo refrescar resumen:', e);
+        } finally {
+            setTimeout(() => { if (icon) icon.classList.remove('fa-spin'); }, 350);
+        }
+    }
+
+    // ==================== ESTADO DE SESIÓN Y CICLO DE VIDA ====================
+    function sincronizarEstadoSesionMenu(forzarResumen = false) {
+        const btn = document.getElementById('btnSupSession');
+        const lbl = document.getElementById('btnSupSessionLabel');
+        const roleLbl = document.getElementById('btnSupSessionRole');
+        const avatarEl = document.getElementById('btnSupAvatar');
+        const gate = document.getElementById('menuLoginGate');
+        const contenido = document.getElementById('menuSupervisionContenido');
+        const itemEditor = document.getElementById('menuItemEditorConfig');
+        const itemEmpleados = document.getElementById('menuItemGestionEmpleados');
+        const greetTitle = document.getElementById('hubGreetingTitle');
+        const greetSub = document.getElementById('hubGreetingSub');
+
+        if (!window.SUPERVISION_AUTH) return;
+        const sesion = window.SUPERVISION_AUTH.getSession();
+
+        if (sesion) {
+            const esAdmin = sesion.role === 'admin';
+            const esCH = sesion.role === 'capital_humano';
+            const nombreCompleto = esAdmin
+                ? (sesion.displayName || 'Administrador')
+                : (sesion.supervisor || (esCH ? 'Capital Humano' : 'Supervisor'));
+            const primerNombre = nombreCompleto.split(' ')[0] || nombreCompleto;
+
+            if (gate) gate.style.display = 'none';
+            if (contenido) contenido.style.display = 'flex';
+            document.querySelectorAll('.sup-only-module').forEach((el) => {
+                el.style.display = esCH ? 'none' : 'flex';
+            });
+            if (itemEditor) itemEditor.style.display = esAdmin ? 'flex' : 'none';
+            if (itemEmpleados) itemEmpleados.style.display = 'flex';
+
+            if (greetTitle) greetTitle.textContent = `Hola, ${primerNombre}`;
+            if (greetSub) {
+                const esCliente = sesion.role === 'cliente';
+                const msgDia = (!esCliente && window.PB_MOTIVACION && typeof window.PB_MOTIVACION.obtenerMensajeDelDia === 'function')
+                    ? window.PB_MOTIVACION.obtenerMensajeDelDia()
+                    : '';
+                greetSub.textContent = msgDia || (esAdmin
+                    ? 'Panel de administración y control operativo en tiempo real'
+                    : (esCH
+                        ? 'Consulta de personal, asistencia, permisos y bienestar por proyecto'
+                        : 'Tus visitas programadas, reportes y hallazgos en tiempo real'));
+            }
+
+            if (btn && lbl) {
+                btn.style.display = 'inline-flex';
+                btn.classList.toggle('is-admin', esAdmin);
+                lbl.textContent = primerNombre;
+                if (roleLbl) roleLbl.textContent = esAdmin ? 'Administrador' : (esCH ? 'Capital Humano' : 'Supervisor');
+                if (avatarEl) pintarAvatarElemento(avatarEl, nombreCompleto, sesion.photoUrl || '');
+                btn.title = `Cuenta y seguridad · ${nombreCompleto}`;
+            }
+
+            if (esAdmin && window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.sincronizarFotosSupervisoresAdmin === 'function') {
+                window.SUPERVISION_AUTH.sincronizarFotosSupervisoresAdmin().then(() => {
+                    if (_menuProgsRaw.length || _menuHalsRaw.length) _recalcularResumenMenu(sesion);
+                }).catch(() => {});
+            }
+
+            if (esCH) {
+                detenerResumenRapidoMenu(true);
+            } else {
+                iniciarResumenRapidoMenu(sesion, forzarResumen);
+            }
+        } else {
+            cerrarModalCuenta();
+            detenerResumenRapidoMenu(true);
+            if (contenido) contenido.style.display = 'none';
+            if (itemEditor) itemEditor.style.display = 'none';
+            if (itemEmpleados) itemEmpleados.style.display = 'none';
+            if (gate) gate.style.display = 'flex';
+            if (btn) btn.style.display = 'none';
+        }
+    }
+
+    // Cerrar listeners limpiamente al salir de la página (evita canales huérfanos en consola)
+    window.addEventListener('pagehide', () => {
+        detenerResumenRapidoMenu(false);
+    });
+
+    window.addEventListener('pageshow', (ev) => {
+        const persisted = Boolean(ev && ev.persisted);
+        sincronizarEstadoSesionMenu(false);
+        if (persisted && window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.ensureFirebaseSession === 'function') {
+            window.SUPERVISION_AUTH.ensureFirebaseSession().then(() => {
+                sincronizarEstadoSesionMenu(false);
+            }).catch(() => {});
+        }
+    });
+
+    window.addEventListener('pibrisa:sesion-cambiada', () => {
+        sincronizarEstadoSesionMenu(true);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            const sesion = window.SUPERVISION_AUTH ? window.SUPERVISION_AUTH.getSession() : null;
+            if (sesion && sesion.role !== 'capital_humano' && sesion.role !== 'cliente' && typeof _unsubResumenMenu !== 'function') {
+                iniciarResumenRapidoMenu(sesion, true);
+            }
+        }
+    });
+
+    // ==================== MODO SIN CONEXIÓN E INSTALACIÓN PWA ====================
+    let _deferredPwaPrompt = null;
+
+    function actualizarBannerOfflineMenu() {
+        const banner = document.getElementById('supOfflineBanner');
+        if (!banner) return;
+        const offline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+        banner.classList.toggle('is-visible', offline);
+    }
+
+    function esModoStandalonePwa() {
+        return Boolean(
+            (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+            window.navigator.standalone === true
+        );
+    }
+
+    function esDispositivoIOS() {
+        return /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
+    }
+
+    function actualizarBotonInstalarPwa() {
+        const btn = document.getElementById('btnInstalarPwaSup');
+        if (!btn) return;
+        if (esModoStandalonePwa()) {
+            btn.style.display = 'none';
+            return;
+        }
+        if (_deferredPwaPrompt || esDispositivoIOS()) {
+            btn.style.display = 'inline-flex';
+        } else {
+            btn.style.display = 'none';
+        }
+    }
+
+    async function instalarAppSupervision() {
+        if (_deferredPwaPrompt) {
+            try {
+                await _deferredPwaPrompt.prompt();
+                const choice = await _deferredPwaPrompt.userChoice;
+                if (choice && choice.outcome === 'accepted') {
+                    _deferredPwaPrompt = null;
+                    actualizarBotonInstalarPwa();
+                }
+            } catch (e) {}
+            return;
+        }
+        if (esDispositivoIOS() && window.Swal) {
+            Swal.fire({
+                title: 'Instalar en iPhone / iPad',
+                html: '<div style="text-align:left;font-size:0.9rem;line-height:1.6;">1. Presiona el botón <strong>Compartir</strong> en la barra de Safari.<br>2. Desliza hacia abajo y selecciona <strong>Agregar a inicio</strong>.<br>3. Presiona <strong>Agregar</strong> para usar Supervisión como app y trabajar reportes sin conexión.</div>',
+                confirmButtonText: 'Entendido'
+            });
+        }
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        _deferredPwaPrompt = e;
+        actualizarBotonInstalarPwa();
+    });
+
+    window.addEventListener('appinstalled', () => {
+        _deferredPwaPrompt = null;
+        actualizarBotonInstalarPwa();
+    });
+
+    window.addEventListener('offline', actualizarBannerOfflineMenu);
+    window.addEventListener('online', () => {
+        actualizarBannerOfflineMenu();
+        if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.ensureFirebaseSession === 'function') {
+            window.SUPERVISION_AUTH.ensureFirebaseSession().then(() => {
+                sincronizarEstadoSesionMenu(true);
+            }).catch(() => {});
+        }
+    });
+
+    // Pintado instantáneo en 0ms desde sesión local
+    sincronizarEstadoSesionMenu(false);
+    actualizarBannerOfflineMenu();
+    actualizarBotonInstalarPwa();
+
+    document.addEventListener('DOMContentLoaded', () => {
+        actualizarBannerOfflineMenu();
+        actualizarBotonInstalarPwa();
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.ensureFirebaseSession === 'function') {
+            const prevUid = (window.SUPERVISION_AUTH.getSession() || {}).uid || '';
+            window.SUPERVISION_AUTH.ensureFirebaseSession().then((fbSes) => {
+                const nextUid = (fbSes && fbSes.uid) || '';
+                sincronizarEstadoSesionMenu(prevUid !== nextUid);
+            }).catch(() => {});
+        }
+    });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#1e293b';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="../../Imágenes/Icono.png">
+    <link rel="icon" href="../../Imágenes/Icono.png" type="image/png">
+    <title>Cumpleañeros del Mes</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="../../js/pibrisa-core.js"></script>
+</head>
+<body class="subpage-body">
+    <div class="container-fluid">
+        <div id="contenedor-cumpleaneros" class="row"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="../js/perfiles.js"></script>
+    <script src="../js/config.js"></script>
+    <script src="../js/db.js"></script>
+    <script>
+        let activos = [];
+
+        $(document).ready(async function() {
+            await cargarYRenderizar();
+
+            if (syncChannel) {
+                syncChannel.onmessage = cargarYRenderizar;
+            }
+            window.addEventListener('message', (event) => {
+                if (event.data && event.data.tipo === 'PB_DB_EVENT') {
+                    cargarYRenderizar();
+                }
+            });
+        });
+
+        async function cargarYRenderizar() {
+            const datos = await PB_DB.obtenerDatosPrincipales();
+            activos = datos.activos || [];
+            mostrarCumpleanerosDelMes();
+        }
+
+        function obtenerFechaNacimientoObj(fechaStr) {
+            if (!fechaStr) return null;
+            if (window.PibrisaDate && typeof window.PibrisaDate.parseFechaNacimiento === 'function') {
+                const parsed = window.PibrisaDate.parseFechaNacimiento(fechaStr);
+                if (parsed) return { dia: parsed.date(), mes: parsed.month() };
+            }
+            const d = new Date(fechaStr + 'T00:00:00');
+            if (isNaN(d.getTime())) return null;
+            return { dia: d.getDate(), mes: d.getMonth() };
+        }
+
+        function lanzarDestelloCumple(cardEl) {
+            if (!cardEl) return;
+            const colores = ['#f59e0b', '#ec4899', '#3b82f6', '#10b981', '#a855f7', '#fbbf24'];
+            const rect = cardEl.getBoundingClientRect();
+            const burst = document.createElement('div');
+            burst.className = 'cumple-burst-layer';
+            for (let i = 0; i < 16; i++) {
+                const p = document.createElement('span');
+                p.className = 'cumple-burst-piece';
+                const angle = (Math.PI * 2 * i) / 16 + (Math.random() * 0.35 - 0.175);
+                const dist = 42 + Math.random() * Math.min(85, rect.width * 0.38);
+                p.style.setProperty('--tx', `${Math.cos(angle) * dist}px`);
+                p.style.setProperty('--ty', `${Math.sin(angle) * dist - 14}px`);
+                p.style.setProperty('--rot', `${Math.round(Math.random() * 360)}deg`);
+                p.style.background = colores[i % colores.length];
+                burst.appendChild(p);
+            }
+            cardEl.appendChild(burst);
+            setTimeout(() => burst.remove(), 950);
+        }
+
+        function mostrarCumpleanerosDelMes() {
+            const hoy = (window.PibrisaDate && typeof window.PibrisaDate.now === 'function')
+                ? window.PibrisaDate.now()
+                : null;
+            const mesActual = hoy ? hoy.month() : new Date().getMonth();
+            const diaHoy = hoy ? hoy.date() : new Date().getDate();
+
+            const cumpleaneros = activos
+                .map(col => {
+                    const fn = obtenerFechaNacimientoObj(col.fechaNacimiento);
+                    return fn ? { col, dia: fn.dia, mes: fn.mes, esHoy: fn.mes === mesActual && fn.dia === diaHoy } : null;
+                })
+                .filter(item => item && item.mes === mesActual)
+                .sort((a, b) => {
+                    if (a.esHoy && !b.esHoy) return -1;
+                    if (!a.esHoy && b.esHoy) return 1;
+                    return a.dia - b.dia;
+                });
+
+            const contenedor = $('#contenedor-cumpleaneros').empty();
+            if (cumpleaneros.length === 0) {
+                contenedor.html('<div class="col-12"><p class="text-center text-muted py-4">No hay cumpleaños este mes.</p></div>');
+                return;
+            }
+
+            const nombreMes = new Date(2000, mesActual).toLocaleString('es-ES', { month: 'long' });
+            cumpleaneros.forEach(({ col, dia, esHoy }) => {
+                const fotoHtml = col.fotoUrl
+                    ? `<img src="${col.fotoUrl}" class="cumpleanero-img" alt="${col.nombre}" loading="lazy" decoding="async">`
+                    : `<i class="fas fa-user-circle cumpleanero-img-icon"></i>`;
+
+                const confettiHtml = esHoy ? `
+                    <div class="cumple-confetti-layer" aria-hidden="true">
+                        <span class="c-dot d1"></span><span class="c-dot d2"></span>
+                        <span class="c-dot d3"></span><span class="c-dot d4"></span>
+                        <span class="c-dot d5"></span><span class="c-dot d6"></span>
+                        <span class="c-dot d7"></span><span class="c-dot d8"></span>
+                    </div>
+                    <div class="cumple-hoy-badge">
+                        <span class="cumple-hoy-gift">🎁</span> ¡Feliz Cumpleaños Hoy!
+                    </div>` : '';
+
+                const avatarHtml = esHoy
+                    ? `<div class="cumple-avatar-wrap">
+                           <div class="cumpleanero-img-container">${fotoHtml}</div>
+                           <span class="cumple-avatar-cake" aria-hidden="true">🎂</span>
+                       </div>`
+                    : `<div class="cumpleanero-img-container">${fotoHtml}</div>`;
+
+                const fechaHtml = esHoy
+                    ? `<p class="cumple-hoy-fecha"><i class="fas fa-birthday-cake"></i> Hoy · ${dia} de ${nombreMes} ✨</p>`
+                    : `<p><i class="fas fa-birthday-cake"></i> ${dia} de ${nombreMes}</p>`;
+
+                contenedor.append(`
+                    <div class="col-lg-3 col-md-4 col-sm-6 col-6 mb-4 d-flex align-items-stretch">
+                        <div class="cumpleanero-card ${esHoy ? 'cumpleanero-hoy' : ''} w-100" ${esHoy ? 'title="¡Toca para celebrar!"' : ''}>
+                            ${confettiHtml}
+                            ${avatarHtml}
+                            <div class="cumpleanero-info">
+                                <h5>${col.nombre}</h5>
+                                ${fechaHtml}
+                            </div>
+                        </div>
+                    </div>`);
+            });
+
+            contenedor.find('.cumpleanero-card.cumpleanero-hoy').off('click').on('click', function() {
+                lanzarDestelloCumple(this);
+            });
+
+            setTimeout(() => {
+                contenedor.find('.cumpleanero-card.cumpleanero-hoy').each((_, el) => lanzarDestelloCumple(el));
+            }, 350);
+        }
+    </script>
+</body>
+</html>

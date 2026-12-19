@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#0b1220';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="../../Imágenes/Icono.png">
+    <title>Actualización Masiva de Fotos</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/styles.css">
+    <style>
+        body { background: transparent; padding: 18px; }
+        .photo-panel-card {
+            background: #fff;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 14px;
+            padding: 18px;
+            margin-bottom: 16px;
+        }
+        .autocomplete-wrap { position: relative; }
+        .autocomplete-list {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            z-index: 30;
+            background: #fff;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+            max-height: 250px;
+            overflow-y: auto;
+            display: none;
+        }
+        .autocomplete-item {
+            padding: 9px 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+        }
+        .autocomplete-item:hover { background: rgba(44, 115, 210, 0.08); }
+        .autocomplete-item img, .autocomplete-avatar-fallback {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            object-fit: cover;
+            flex-shrink: 0;
+        }
+        .autocomplete-avatar-fallback {
+            background: #e2e8f0;
+            color: #64748b;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+        }
+        .photo-compare-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+        @media (max-width: 640px) {
+            .photo-compare-grid { grid-template-columns: 1fr; }
+        }
+        .photo-box {
+            border: 1px solid rgba(15, 23, 42, 0.1);
+            border-radius: 12px;
+            padding: 14px;
+            text-align: center;
+            background: #f8fafc;
+        }
+        .photo-preview-frame {
+            width: 170px;
+            height: 170px;
+            margin: 10px auto;
+            border-radius: 12px;
+            border: 2px dashed #cbd5e1;
+            background: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            cursor: pointer;
+        }
+        .photo-preview-frame img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .quick-chip-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            max-height: 140px;
+            overflow-y: auto;
+            padding-top: 6px;
+        }
+        .quick-chip {
+            border: 1px solid rgba(44, 115, 210, 0.25);
+            background: rgba(44, 115, 210, 0.06);
+            color: #1e40af;
+            border-radius: 999px;
+            padding: 5px 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .quick-chip:hover { background: #2C73D2; color: #fff; }
+        .quick-chip.en-cola {
+            border-color: #16a34a;
+            background: rgba(22, 163, 74, 0.12);
+            color: #15803d;
+        }
+        .cola-foto-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 12px;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 10px;
+            margin-bottom: 8px;
+            background: #f8fafc;
+        }
+        .cola-foto-thumb {
+            width: 48px;
+            height: 48px;
+            border-radius: 8px;
+            object-fit: cover;
+            flex-shrink: 0;
+        }
+        .modo-oscuro .photo-panel-card { background: #111827; border-color: rgba(148,163,184,.18); color: #e2e8f0; }
+        .modo-oscuro .photo-box, .modo-oscuro .cola-foto-item { background: #1e293b; border-color: rgba(148,163,184,.18); }
+        .modo-oscuro .photo-preview-frame { background: #0f172a; border-color: #334155; }
+        .modo-oscuro .autocomplete-list { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+        .modo-oscuro .quick-chip { background: rgba(59,130,246,.18); color: #93c5fd; border-color: rgba(59,130,246,.35); }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="../../js/endpoints.js?v=3.6.5" defer></script>
+    <script src="../../js/pibrisa-core.js" defer></script>
+    <script src="../js/perfiles.js?v=3.6.5" defer></script>
+    <script src="../js/config.js?v=3.6.5" defer></script>
+    <script src="../js/db.js?v=3.6.5" defer></script>
+</head>
+<body>
+    <div class="photo-panel-card">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <div>
+                <h5 class="fw-bold mb-0"><i class="fas fa-camera text-primary me-2"></i>Actualización Masiva de Fotos</h5>
+                <div class="text-muted small">Selecciona varios colaboradores, carga sus fotos nuevas y al terminar sincroniza para actualizar todo de una sola vez.</div>
+            </div>
+            <div class="d-flex gap-2">
+                <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-2" id="badge-resumen-fotos">0 activos</span>
+            </div>
+        </div>
+
+        <!-- Buscador con autocompletado -->
+        <div class="mb-3">
+            <label class="form-label small fw-semibold mb-1">Buscar colaborador (nombre o identidad)</label>
+            <div class="autocomplete-wrap">
+                <input type="text" id="input-buscar-col" class="form-control" placeholder="Escribe el nombre o identidad del colaborador..." autocomplete="off">
+                <div id="autocomplete-list" class="autocomplete-list"></div>
+            </div>
+        </div>
+
+        <!-- Editor del colaborador seleccionado -->
+        <div id="editor-colaborador" style="display: none;">
+            <hr class="my-3">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                <div>
+                    <div class="fw-bold fs-6" id="sel-nombre">—</div>
+                    <div class="small text-muted">Identidad: <strong id="sel-identidad">—</strong></div>
+                </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-limpiar-sel">
+                    <i class="fas fa-times me-1"></i>Cambiar colaborador
+                </button>
+            </div>
+
+            <div class="photo-compare-grid">
+                <div class="photo-box">
+                    <div class="small fw-bold text-muted text-uppercase">Foto Actual</div>
+                    <div class="photo-preview-frame" style="cursor:default;" id="box-foto-actual">
+                        <i class="fas fa-user fa-3x text-muted opacity-50"></i>
+                    </div>
+                </div>
+                <div class="photo-box">
+                    <div class="small fw-bold text-primary text-uppercase">Nueva Foto</div>
+                    <div class="photo-preview-frame" id="dropzone-nueva-foto" title="Haz clic o arrastra una imagen">
+                        <div class="text-muted small px-2">
+                            <i class="fas fa-cloud-upload-alt fa-2x d-block mb-1 text-primary"></i>
+                            Clic o arrastra imagen aquí
+                        </div>
+                    </div>
+                    <input type="file" id="input-archivo-foto" accept="image/*" style="display:none;">
+                    <input type="file" id="input-camara-foto" accept="image/*" capture="environment" style="display:none;">
+                    <div class="d-flex justify-content-center gap-2 mt-2 flex-wrap">
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="btn-elegir-galeria">
+                            <i class="fas fa-image me-1"></i>Galería
+                        </button>
+                        <button type="button" class="btn btn-outline-success btn-sm" id="btn-tomar-camara">
+                            <i class="fas fa-camera me-1"></i>Cámara
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btn-agregar-cola" disabled>
+                            <i class="fas fa-plus-circle me-1"></i>Agregar a la lista
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cola de fotos listas para guardar -->
+    <div class="photo-panel-card">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <h6 class="fw-bold mb-0">
+                <i class="fas fa-images text-success me-2"></i>Fotos listas para actualizar (<span id="cnt-cola">0</span>)
+            </h6>
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-danger btn-sm" id="btn-vaciar-cola" disabled>
+                    <i class="fas fa-trash me-1"></i>Vaciar lista
+                </button>
+                <button type="button" class="btn btn-success btn-sm fw-semibold" id="btn-guardar-lote" disabled>
+                    <i class="fas fa-save me-1"></i>Guardar para Sincronizar
+                </button>
+            </div>
+        </div>
+        <div id="lista-cola-fotos">
+            <div class="text-center text-muted small py-3">
+                Aún no has agregado fotos a la lista. Selecciona un colaborador arriba para comenzar.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let colaboradoresActivos = [];
+        let colSeleccionado = null;
+        let nuevaFotoBase64 = '';
+        let colaFotos = []; // [{ identidad, nombre, archivoBase64 }]
+
+        function escHtml(s) {
+            return String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        async function cargarActivos() {
+            const datos = await PB_DB.obtenerDatosPrincipales();
+            colaboradoresActivos = (datos.activos || []).slice().sort((a, b) =>
+                String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base' })
+            );
+            actualizarResumenYChips();
+        }
+
+        function actualizarResumenYChips() {
+            const badge = document.getElementById('badge-resumen-fotos');
+            if (badge) badge.textContent = colaboradoresActivos.length + ' activos';
+        }
+
+        function seleccionarColaborador(col) {
+            colSeleccionado = col;
+            nuevaFotoBase64 = '';
+            document.getElementById('input-buscar-col').value = col.nombre;
+            document.getElementById('autocomplete-list').style.display = 'none';
+            document.getElementById('sel-nombre').textContent = col.nombre || '—';
+            document.getElementById('sel-identidad').textContent = col.identidad || '—';
+            document.getElementById('editor-colaborador').style.display = 'block';
+
+            const boxActual = document.getElementById('box-foto-actual');
+            if (col.fotoUrl) {
+                boxActual.innerHTML = `<img src="${escHtml(col.fotoUrl)}" alt="${escHtml(col.nombre)}" onerror="this.parentElement.innerHTML='<i class=\\'fas fa-user fa-3x text-muted opacity-50\\'></i>'">`;
+            } else {
+                boxActual.innerHTML = '<div class="text-muted small"><i class="fas fa-user-slash fa-2x d-block mb-1 opacity-50"></i>Sin foto</div>';
+            }
+
+            const existenteEnCola = colaFotos.find(f => f.identidad === col.identidad);
+            if (existenteEnCola) {
+                nuevaFotoBase64 = existenteEnCola.archivoBase64;
+                mostrarPreviewNueva(nuevaFotoBase64);
+            } else {
+                resetPreviewNueva();
+            }
+        }
+
+        function resetPreviewNueva() {
+            nuevaFotoBase64 = '';
+            document.getElementById('dropzone-nueva-foto').innerHTML = `
+                <div class="text-muted small px-2">
+                    <i class="fas fa-cloud-upload-alt fa-2x d-block mb-1 text-primary"></i>
+                    Clic o arrastra imagen aquí
+                </div>`;
+            document.getElementById('btn-agregar-cola').disabled = true;
+            document.getElementById('input-archivo-foto').value = '';
+            document.getElementById('input-camara-foto').value = '';
+        }
+
+        function mostrarPreviewNueva(dataUrl) {
+            document.getElementById('dropzone-nueva-foto').innerHTML = `<img src="${dataUrl}" alt="Nueva foto">`;
+            document.getElementById('btn-agregar-cola').disabled = false;
+        }
+
+        function comprimirImagen(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onerror = () => reject(new Error('El archivo no es una imagen válida.'));
+                    img.onload = () => {
+                        const maxSide = 900;
+                        let w = img.width;
+                        let h = img.height;
+                        if (w > maxSide || h > maxSide) {
+                            if (w >= h) { h = Math.round((h * maxSide) / w); w = maxSide; }
+                            else { w = Math.round((w * maxSide) / h); h = maxSide; }
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        resolve(canvas.toDataURL('image/jpeg', 0.82));
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function manejarArchivoSeleccionado(file) {
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                Swal.fire('Archivo inválido', 'Selecciona una imagen válida (JPG, PNG, WEBP).', 'warning');
+                return;
+            }
+            try {
+                nuevaFotoBase64 = await comprimirImagen(file);
+                mostrarPreviewNueva(nuevaFotoBase64);
+            } catch (err) {
+                Swal.fire('Error', err.message || 'No se pudo procesar la imagen.', 'error');
+            }
+        }
+
+        function renderCola() {
+            const cont = document.getElementById('lista-cola-fotos');
+            document.getElementById('cnt-cola').textContent = colaFotos.length;
+            document.getElementById('btn-vaciar-cola').disabled = colaFotos.length === 0;
+            document.getElementById('btn-guardar-lote').disabled = colaFotos.length === 0;
+
+            if (colaFotos.length === 0) {
+                cont.innerHTML = '<div class="text-center text-muted small py-3">Aún no has agregado fotos a la lista. Selecciona un colaborador arriba para comenzar.</div>';
+                actualizarResumenYChips();
+                return;
+            }
+
+            cont.innerHTML = colaFotos.map((item, idx) => `
+                <div class="cola-foto-item">
+                    <div class="d-flex align-items-center gap-3 min-w-0">
+                        <img src="${item.archivoBase64}" class="cola-foto-thumb" alt="${escHtml(item.nombre)}">
+                        <div class="min-w-0">
+                            <div class="fw-bold text-truncate">${escHtml(item.nombre)}</div>
+                            <div class="small text-muted">${escHtml(item.identidad)}</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-outline-danger btn-sm btn-quitar-cola" data-idx="${idx}" title="Quitar de la lista">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                </div>`).join('');
+
+            cont.querySelectorAll('.btn-quitar-cola').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.getAttribute('data-idx'), 10);
+                    colaFotos.splice(idx, 1);
+                    renderCola();
+                });
+            });
+            actualizarResumenYChips();
+        }
+
+        async function guardarLoteParaSincronizar() {
+            if (colaFotos.length === 0) return;
+
+            const cantidad = colaFotos.length;
+            const fotosPayload = colaFotos.map(f => ({
+                colaborador: f.identidad,
+                identidad: f.identidad,
+                nombre: f.nombre,
+                archivoBase64: f.archivoBase64,
+                esEdicion: true
+            }));
+
+            const nombresResumen = colaFotos.slice(0, 3).map(f => f.nombre).join(', ');
+            const detalle = cantidad === 1
+                ? nombresResumen
+                : `${cantidad} fotos (${nombresResumen}${cantidad > 3 ? '...' : ''})`;
+
+            await PB_DB.agregarPendiente({
+                titulo: `Actualización Masiva de Fotos (${cantidad})`,
+                detalle,
+                destino: 'principal',
+                accion: 'subir_fotos_masivo',
+                payload: { cantidad },
+                fotos: fotosPayload
+            });
+
+            // Reflejar vista previa inmediata en caché local
+            const mapaBase64 = new Map(colaFotos.map(f => [f.identidad, f.archivoBase64]));
+            await PB_DB.actualizarDatosPrincipales(cache => {
+                cache.activos = (cache.activos || []).map(c => {
+                    if (mapaBase64.has(c.identidad)) {
+                        return { ...c, fotoUrl: mapaBase64.get(c.identidad), _pendienteSync: true };
+                    }
+                    return c;
+                });
+                return cache;
+            });
+
+            colaFotos = [];
+            colSeleccionado = null;
+            document.getElementById('editor-colaborador').style.display = 'none';
+            document.getElementById('input-buscar-col').value = '';
+            renderCola();
+            await cargarActivos();
+
+            const resp = await Swal.fire({
+                icon: 'success',
+                title: `${cantidad} foto(s) listas para sincronizar`,
+                text: 'Las fotos quedaron guardadas y listas. ¿Deseas sincronizar con el servidor ahora mismo?',
+                showCancelButton: true,
+                confirmButtonText: '<i class="fas fa-cloud-upload-alt me-1"></i>Sincronizar ahora',
+                cancelButtonText: 'Sincronizar después',
+                confirmButtonColor: '#2C73D2'
+            });
+
+            if (resp.isConfirmed && window.parent && window.parent.PB_SYNC && typeof window.parent.PB_SYNC.sincronizarTodo === 'function') {
+                await window.parent.PB_SYNC.sincronizarTodo();
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            await cargarActivos();
+
+            const inputBuscar = document.getElementById('input-buscar-col');
+            const listaAuto = document.getElementById('autocomplete-list');
+
+            inputBuscar.addEventListener('input', () => {
+                const q = inputBuscar.value.trim().toLowerCase();
+                if (!q) { listaAuto.style.display = 'none'; return; }
+                const matches = colaboradoresActivos.filter(c =>
+                    String(c.nombre || '').toLowerCase().includes(q) ||
+                    String(c.identidad || '').toLowerCase().includes(q)
+                ).slice(0, 12);
+
+                if (!matches.length) {
+                    listaAuto.innerHTML = '<div class="p-3 small text-muted text-center">No se encontraron colaboradores.</div>';
+                    listaAuto.style.display = 'block';
+                    return;
+                }
+                listaAuto.innerHTML = matches.map(c => `
+                    <div class="autocomplete-item" data-id="${escHtml(c.identidad)}">
+                        ${c.fotoUrl
+                            ? `<img src="${escHtml(c.fotoUrl)}" alt="">`
+                            : `<span class="autocomplete-avatar-fallback"><i class="fas fa-user"></i></span>`}
+                        <div class="min-w-0">
+                            <div class="fw-semibold small text-truncate">${escHtml(c.nombre)}</div>
+                            <div class="text-muted" style="font-size:0.74rem;">${escHtml(c.identidad)}</div>
+                        </div>
+                    </div>`).join('');
+                listaAuto.style.display = 'block';
+                listaAuto.querySelectorAll('.autocomplete-item').forEach(el => {
+                    el.addEventListener('click', () => {
+                        const col = colaboradoresActivos.find(x => x.identidad === el.getAttribute('data-id'));
+                        if (col) seleccionarColaborador(col);
+                    });
+                });
+            });
+
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.autocomplete-wrap')) listaAuto.style.display = 'none';
+            });
+
+            document.getElementById('btn-limpiar-sel').addEventListener('click', () => {
+                colSeleccionado = null;
+                resetPreviewNueva();
+                document.getElementById('editor-colaborador').style.display = 'none';
+                document.getElementById('input-buscar-col').value = '';
+            });
+
+            const inputGaleria = document.getElementById('input-archivo-foto');
+            const inputCamara = document.getElementById('input-camara-foto');
+            const dropzone = document.getElementById('dropzone-nueva-foto');
+
+            document.getElementById('btn-elegir-galeria').addEventListener('click', () => inputGaleria.click());
+            document.getElementById('btn-tomar-camara').addEventListener('click', () => inputCamara.click());
+            dropzone.addEventListener('click', () => inputGaleria.click());
+            dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.style.borderColor = '#2C73D2'; });
+            dropzone.addEventListener('dragleave', () => { dropzone.style.borderColor = ''; });
+            dropzone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropzone.style.borderColor = '';
+                if (e.dataTransfer.files && e.dataTransfer.files[0]) manejarArchivoSeleccionado(e.dataTransfer.files[0]);
+            });
+            inputGaleria.addEventListener('change', (e) => manejarArchivoSeleccionado(e.target.files[0]));
+            inputCamara.addEventListener('change', (e) => manejarArchivoSeleccionado(e.target.files[0]));
+
+            document.getElementById('btn-agregar-cola').addEventListener('click', () => {
+                if (!colSeleccionado || !nuevaFotoBase64) return;
+                const idxExist = colaFotos.findIndex(f => f.identidad === colSeleccionado.identidad);
+                const entrada = {
+                    identidad: colSeleccionado.identidad,
+                    nombre: colSeleccionado.nombre,
+                    archivoBase64: nuevaFotoBase64
+                };
+                if (idxExist >= 0) colaFotos[idxExist] = entrada;
+                else colaFotos.push(entrada);
+
+                renderCola();
+                resetPreviewNueva();
+                colSeleccionado = null;
+                document.getElementById('editor-colaborador').style.display = 'none';
+                document.getElementById('input-buscar-col').value = '';
+            });
+
+            document.getElementById('btn-vaciar-cola').addEventListener('click', () => {
+                colaFotos = [];
+                renderCola();
+            });
+
+            document.getElementById('btn-guardar-lote').addEventListener('click', guardarLoteParaSincronizar);
+
+            window.addEventListener('message', async (ev) => {
+                if (ev.data && ev.data.tipo === 'PB_DB_EVENT') await cargarActivos();
+            });
+        });
+    </script>
+</body>
+</html>

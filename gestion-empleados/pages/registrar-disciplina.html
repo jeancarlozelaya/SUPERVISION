@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script data-pb-theme-boot>(function(){try{var t=localStorage.getItem('pibrisa_theme')||'auto';if(t==='oscuro'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)){var d=document.documentElement;d.classList.add('modo-oscuro');d.style.backgroundColor='#1e293b';d.style.colorScheme='dark';}}catch(e){}})();</script>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2C73D2">
+    <link rel="apple-touch-icon" href="../../Imágenes/Icono.png">
+    <link rel="icon" href="../../Imágenes/Icono.png" type="image/png">
+    <title>Registrar Disciplina</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="../../js/pibrisa-core.js"></script>
+</head>
+<body class="subpage-body">
+    <div class="container-fluid">
+        <div id="bloque-registrar-disciplina">
+            <div class="alert alert-info py-2 mb-3 small">
+                <i class="fas fa-database me-2"></i>Los registros disciplinarios se guardan localmente y quedan pendientes de sincronizar con el servidor.
+            </div>
+
+            <form id="form-registrar-disciplina">
+                <div id="contenedor-formularios-disciplina"></div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-success" id="btn-agregar-disciplina"><i class="fas fa-plus me-2"></i>Agregar</button>
+                    <button type="button" class="btn btn-primary" id="btn-registrar-disciplina"><i class="fas fa-save me-2"></i>Guardar Disciplina</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="../js/perfiles.js"></script>
+    <script src="../js/config.js"></script>
+    <script src="../js/db.js"></script>
+    <script>
+        let datos = { activos: [], disciplina: [] };
+        let nombresActivos = [];
+
+        $(document).ready(async function() {
+            aplicarEstadoAdmin();
+            await cargarDatosLocales();
+            agregarFormularioDisciplina();
+
+            $('#btn-agregar-disciplina').on('click', function() {
+                if (!isAdminMode()) return;
+                agregarFormularioDisciplina();
+            });
+
+            $('#btn-registrar-disciplina').on('click', function() {
+                if (!isAdminMode()) return;
+                registrarDisciplinaOffline();
+            });
+
+            $(document).on('click', '.btn-quitar-item-disciplina', function() {
+                if (!isAdminMode()) return;
+                $(this).closest('.formulario-item').remove();
+            });
+
+            $(document).on('input', '.colaborador-disciplina', function() {
+                const input = $(this), val = input.val().toLowerCase(), list = input.next('.autocomplete-list');
+                if (!val) return list.hide();
+                const sug = nombresActivos.filter(n => n.toLowerCase().includes(val));
+                list.empty().toggle(sug.length > 0);
+                sug.forEach(s => list.append(`<div class="autocomplete-item">${s}</div>`));
+            });
+
+            $(document).on('click', '.autocomplete-item', function() {
+                const container = $(this).closest('.autocomplete-container');
+                const input = container.find('.colaborador-disciplina');
+                input.val($(this).text());
+                $(this).closest('.autocomplete-list').hide();
+                validarCampo(input[0]);
+            });
+
+            $(document).on('click', e => {
+                if (!$(e.target).closest('.autocomplete-container').length) $('.autocomplete-list').hide();
+            });
+
+            $(document).on('change input', 'input[required], select[required], textarea[required]', function() {
+                validarCampo(this);
+            });
+
+            if (syncChannel) {
+                syncChannel.onmessage = () => {
+                    aplicarEstadoAdmin();
+                    cargarDatosLocales();
+                };
+            }
+
+            window.addEventListener('message', (event) => {
+                if (event.data && event.data.tipo === 'PB_DB_EVENT') {
+                    aplicarEstadoAdmin();
+                    cargarDatosLocales();
+                }
+            });
+        });
+
+        function aplicarEstadoAdmin() {
+            const admin = isAdminMode();
+            $('#bloque-registrar-disciplina').toggle(admin);
+            $('#alerta-solo-admin').toggle(!admin);
+        }
+
+        async function cargarDatosLocales() {
+            datos = await PB_DB.obtenerDatosPrincipales();
+            nombresActivos = (datos.activos || []).map(c => c.nombre);
+        }
+
+        function agregarFormularioDisciplina() {
+            const esPrimero = $('#contenedor-formularios-disciplina .formulario-item').length === 0;
+            const btnQuitar = esPrimero
+                ? ''
+                : '<button type="button" class="btn btn-danger btn-quitar-item btn-quitar-item-disciplina" title="Quitar registro"><i class="fas fa-times"></i></button>';
+
+            $('#contenedor-formularios-disciplina').append(`
+                <div class="formulario-item">
+                    ${btnQuitar}
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Nombre Completo</label>
+                            <div class="autocomplete-container">
+                                <input type="text" class="form-control colaborador-disciplina" placeholder="Escriba el nombre..." required>
+                                <div class="autocomplete-list"></div>
+                            </div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Fecha de Falta</label>
+                            <input type="date" class="form-control fecha-falta" value="${getHoyStr()}" required>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Fecha de Llamado</label>
+                            <input type="date" class="form-control fecha-llamado" value="${getHoyStr()}" required>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-12 mb-2">
+                            <label class="form-label">Motivo</label>
+                            <textarea class="form-control motivo-disciplina" rows="2" placeholder="Describa el motivo..." required></textarea>
+                        </div>
+                    </div>
+                </div>`);
+        }
+
+        async function registrarDisciplinaOffline() {
+            if (!isAdminMode()) {
+                Swal.fire('Acceso restringido', 'Active el Modo Administrador para registrar disciplina.', 'warning');
+                return;
+            }
+
+            await cargarDatosLocales();
+            const lista = [];
+            let esValido = true;
+
+            $('#contenedor-formularios-disciplina .formulario-item').each(function(index) {
+                const item = $(this);
+                let itemValido = true;
+
+                item.find('input[required], select[required], textarea[required]').each(function() {
+                    validarCampo(this);
+                    if ($(this).hasClass('is-invalid')) itemValido = false;
+                });
+
+                const colaborador = item.find('.colaborador-disciplina').val().trim();
+                const fechaFalta = item.find('.fecha-falta').val();
+                const fechaLlamado = item.find('.fecha-llamado').val();
+                const motivo = item.find('.motivo-disciplina').val().trim();
+
+                if (itemValido) {
+                    const colInfo = datos.activos.find(c => c.nombre.toLowerCase() === colaborador.toLowerCase());
+                    if (!colInfo) {
+                        item.find('.colaborador-disciplina').addClass('is-invalid').removeClass('is-valid');
+                        Swal.fire('Error', `El colaborador '${colaborador}' (#${index + 1}) no está activo.`, 'error');
+                        itemValido = false;
+                    } else if (fechaLlamado < fechaFalta) {
+                        item.find('.fecha-llamado').addClass('is-invalid').removeClass('is-valid');
+                        Swal.fire('Fecha inválida', `En el registro #${index + 1}, la fecha de llamado no puede ser anterior a la fecha de falta.`, 'error');
+                        itemValido = false;
+                    } else {
+                        const dupExistente = (datos.disciplina || []).some(d =>
+                            d.identidad === colInfo.identidad && d.fechaFalta === fechaFalta
+                        );
+                        const dupLote = lista.some(d =>
+                            d.identidad === colInfo.identidad && d.fechaFalta === fechaFalta
+                        );
+
+                        if (dupExistente || dupLote) {
+                            Swal.fire('Duplicado', `Ya existe un registro de disciplina para '${colInfo.nombre}' con fecha de falta ${formatearFecha(fechaFalta)}.`, 'error');
+                            itemValido = false;
+                        } else {
+                            lista.push({
+                                identidad: colInfo.identidad,
+                                nombre: colInfo.nombre,
+                                fechaFalta,
+                                fechaLlamado,
+                                motivo
+                            });
+                        }
+                    }
+                }
+
+                if (!itemValido) esValido = false;
+            });
+
+            if (!esValido || lista.length === 0) return;
+
+            const conf = await Swal.fire({
+                title: '¿Guardar registros de disciplina?',
+                html: `Se guardarán <strong>${lista.length}</strong> registro(s) pendientes de sincronizar.`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, guardar',
+                cancelButtonText: 'Cancelar'
+            });
+            if (!conf.isConfirmed) return;
+
+            await PB_DB.agregarPendiente({
+                titulo: `Registrar ${lista.length} Disciplina(s)`,
+                detalle: lista.map(d => `${d.nombre} (${formatearFecha(d.fechaFalta)})`).join(', '),
+                destino: 'principal',
+                accion: 'registrar_disciplina_masivo',
+                payload: { datos: JSON.stringify(lista) }
+            });
+
+            const autor = (typeof obtenerUsuarioActualSup === 'function') ? obtenerUsuarioActualSup() : { nombre: 'Usuario', foto: '' };
+            const ahoraIso = new Date().toISOString();
+            await PB_DB.actualizarDatosPrincipales(cache => {
+                const nuevos = lista.map(d => ({
+                    identidad: d.identidad,
+                    nombre: d.nombre,
+                    fechaFalta: d.fechaFalta,
+                    fechaLlamadoAtencion: d.fechaLlamado,
+                    motivo: d.motivo,
+                    descripcionFaltas: d.motivo,
+                    observaciones: '',
+                    fotoUrl: '',
+                    modificadoPor: autor.nombre || '',
+                    modificadoPorFoto: autor.foto || '',
+                    modificadoEn: ahoraIso,
+                    _pendienteSync: true
+                }));
+                cache.disciplina = [...(cache.disciplina || []), ...nuevos];
+                return cache;
+            });
+
+            $('#contenedor-formularios-disciplina').empty();
+            agregarFormularioDisciplina();
+            await cargarDatosLocales();
+
+            Swal.fire({ icon: 'success', title: 'Guardado', timer: 1800, showConfirmButton: false });
+        }
+    </script>
+</body>
+</html>
