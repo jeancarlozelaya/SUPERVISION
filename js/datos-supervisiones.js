@@ -386,7 +386,7 @@
             if (modoAdmin) {
                 if ($indicadorAdmin) $indicadorAdmin.classList.add('active');
                 if ($btnImportar) $btnImportar.style.display = puedeSyncSheets ? 'flex' : 'none';
-                if ($btnPapelera) $btnPapelera.style.display = puedeSyncSheets ? 'flex' : 'none';
+                if ($btnPapelera) $btnPapelera.style.display = 'flex';
                 if ($wrapSup) $wrapSup.style.display = '';
                 if ($thSel) $thSel.style.display = '';
                 if ($thHalSel) $thHalSel.style.display = '';
@@ -2048,7 +2048,7 @@
         }
 
         async function restaurarSeleccionadosPapelera() {
-            if (!esJeancarloSuperAdmin()) return;
+            if (!modoAdmin) return;
             if (tabPapeleraActual === 'hallazgos') {
                 await restaurarSeleccionadosPapeleraHallazgos();
                 return;
@@ -2092,7 +2092,7 @@
         }
 
         async function restaurarSeleccionadosPapeleraHallazgos() {
-            if (!esJeancarloSuperAdmin() || !seleccionPapeleraHallazgosIds.size) return;
+            if (!modoAdmin || !seleccionPapeleraHallazgosIds.size) return;
             const ids = Array.from(seleccionPapeleraHallazgosIds);
             const result = await swalConInput({
                 title: `¿Restaurar ${ids.length} hallazgo${ids.length === 1 ? '' : 's'}?`,
@@ -2131,7 +2131,7 @@
         }
 
         async function eliminarSeleccionadosPapelera() {
-            if (!esJeancarloSuperAdmin()) return;
+            if (!modoAdmin) return;
             if (tabPapeleraActual === 'hallazgos') {
                 await eliminarSeleccionadosPapeleraHallazgos();
                 return;
@@ -2181,7 +2181,7 @@
         }
 
         async function eliminarSeleccionadosPapeleraHallazgos() {
-            if (!esJeancarloSuperAdmin() || !seleccionPapeleraHallazgosIds.size) return;
+            if (!modoAdmin || !seleccionPapeleraHallazgosIds.size) return;
             const ids = Array.from(seleccionPapeleraHallazgosIds);
             const result = await swalConInput({
                 title: `Eliminar ${ids.length} hallazgo${ids.length === 1 ? '' : 's'} DEFINITIVAMENTE`,
@@ -2226,8 +2226,8 @@
         }
 
         async function abrirPapelera(tabInicial = 'reportes') {
-            if (!esJeancarloSuperAdmin()) {
-                Swal.fire('Acceso restringido', 'Solo el administrador principal puede acceder a la papelera de reciclaje.', 'warning');
+            if (!modoAdmin) {
+                Swal.fire('Acceso restringido', 'Solo el Modo Administrador puede acceder a la papelera.', 'warning');
                 return;
             }
 
@@ -2433,7 +2433,7 @@
         }
 
         async function confirmarRestaurar(index) {
-            if (!esJeancarloSuperAdmin()) return;
+            if (!modoAdmin) return;
             const item = datosPapeleraGlobal[index];
             if (!item) return;
 
@@ -2485,7 +2485,7 @@
         }
 
         async function confirmarRestaurarHallazgo(index) {
-            if (!esJeancarloSuperAdmin()) return;
+            if (!modoAdmin) return;
             const item = datosPapeleraHallazgosGlobal[index];
             if (!item) return;
 
@@ -2536,7 +2536,7 @@
         }
 
         async function confirmarEliminarDefinitivo(index) {
-            if (!esJeancarloSuperAdmin()) return;
+            if (!modoAdmin) return;
             const item = datosPapeleraGlobal[index];
             if (!item) return;
 
@@ -2583,7 +2583,7 @@
         }
 
         async function confirmarEliminarDefinitivoHallazgo(index) {
-            if (!esJeancarloSuperAdmin()) return;
+            if (!modoAdmin) return;
             const item = datosPapeleraHallazgosGlobal[index];
             if (!item) return;
 
