@@ -770,15 +770,16 @@
 
         function aplicarPermisosRolUI() {
             const esAdmin = window.PB_PERFILES && window.PB_PERFILES.esAdmin();
+            const esSuperAdmin = window.PB_PERFILES && typeof window.PB_PERFILES.esSuperAdmin === 'function' && window.PB_PERFILES.esSuperAdmin();
             const esCH = window.PB_PERFILES && typeof window.PB_PERFILES.esCapitalHumano === 'function' && window.PB_PERFILES.esCapitalHumano();
             const adminActions = document.getElementById('pb-perfil-admin-actions');
             const navAudit = document.getElementById('nav-historial-cambios');
             const navEncuestas = document.getElementById('nav-item-encuestas');
             const btnCrearPrimero = document.getElementById('btn-crear-primer-perfil');
-            if (adminActions) adminActions.style.display = (esAdmin && !esCH) ? 'flex' : 'none';
+            if (adminActions) adminActions.style.display = (esSuperAdmin && !esCH) ? 'flex' : 'none';
             if (navAudit) navAudit.style.display = esAdmin ? '' : 'none';
             if (navEncuestas) navEncuestas.style.display = (esAdmin || esCH) ? '' : 'none';
-            if (btnCrearPrimero) btnCrearPrimero.style.display = (esAdmin && !esCH) ? 'inline-flex' : 'none';
+            if (btnCrearPrimero) btnCrearPrimero.style.display = (esSuperAdmin && !esCH) ? 'inline-flex' : 'none';
 
             document.body.classList.toggle('pb-ch-view', Boolean(esCH));
             // Para Capital Humano ocultar únicamente páginas exclusivamente de registro/carga masiva
@@ -860,7 +861,7 @@
             const descVacio = document.getElementById('pb-sin-perfil-desc');
             if (!selProyecto) return;
 
-            const esAdmin = window.PB_PERFILES.esAdmin();
+            const esSuperAdmin = window.PB_PERFILES && typeof window.PB_PERFILES.esSuperAdmin === 'function' && window.PB_PERFILES.esSuperAdmin();
             const visibles = window.PB_PERFILES.listarVisibles();
             const activo = window.PB_PERFILES.obtenerActivo();
 
@@ -871,11 +872,11 @@
                 if (selUbi) selUbi.innerHTML = '';
                 if (workspace) workspace.style.display = 'none';
                 if (sinPerfilView) sinPerfilView.style.display = 'block';
-                if (tituloVacio) tituloVacio.textContent = esAdmin ? 'Aún no hay perfiles creados' : 'Sin proyectos asignados';
+                if (tituloVacio) tituloVacio.textContent = esSuperAdmin ? 'Aún no hay perfiles creados' : 'Sin proyectos asignados';
                 if (descVacio) {
-                    descVacio.textContent = esAdmin
+                    descVacio.textContent = esSuperAdmin
                         ? 'Crea tu primer perfil de Proyecto / Ubicación para comenzar a gestionar los colaboradores.'
-                        : 'Aún no tienes proyectos ni ubicaciones asignados. Solicita acceso a un administrador.';
+                        : 'Aún no tienes proyectos ni ubicaciones disponibles. Solicita acceso al administrador principal.';
                 }
                 return;
             }
@@ -928,9 +929,9 @@
             }
         }
 
-        // ==================== MODALES DE PERFILES + ASIGNACIÓN DE SUPERVISORES (SOLO ADMIN) ====================
+        // ==================== MODALES DE PERFILES + ASIGNACIÓN DE SUPERVISORES (SOLO SUPER ADMIN) ====================
         async function abrirModalFormularioPerfil(perfilEditar = null) {
-            if (!window.PB_PERFILES.esAdmin()) return;
+            if (!window.PB_PERFILES || typeof window.PB_PERFILES.esSuperAdmin !== 'function' || !window.PB_PERFILES.esSuperAdmin()) return;
             const esEdicion = Boolean(perfilEditar && perfilEditar.id);
             const hoy = typeof getHoyStr === 'function' ? getHoyStr() : new Date().toISOString().slice(0, 10);
 
@@ -1104,7 +1105,7 @@
         }
 
         async function abrirModalGestionarPerfiles() {
-            if (!window.PB_PERFILES.esAdmin()) return;
+            if (!window.PB_PERFILES || typeof window.PB_PERFILES.esSuperAdmin !== 'function' || !window.PB_PERFILES.esSuperAdmin()) return;
             const todos = window.PB_PERFILES.listarTodos();
             const activo = window.PB_PERFILES.obtenerActivo();
 
@@ -1302,15 +1303,17 @@
                 });
             }
 
-            // Botones admin de perfiles
+            // Botones super admin de perfiles
             const btnNuevo = document.getElementById('btn-nuevo-perfil');
             const btnPrimero = document.getElementById('btn-crear-primer-perfil');
             const btnGestionar = document.getElementById('btn-gestionar-perfiles');
             const btnExcel = document.getElementById('btn-importar-excel');
-            if (btnNuevo) btnNuevo.addEventListener('click', () => abrirModalFormularioPerfil(null));
-            if (btnPrimero) btnPrimero.addEventListener('click', () => abrirModalFormularioPerfil(null));
-            if (btnGestionar) btnGestionar.addEventListener('click', () => abrirModalGestionarPerfiles());
+            const puedeGestionarPerfiles = () => Boolean(window.PB_PERFILES && typeof window.PB_PERFILES.esSuperAdmin === 'function' && window.PB_PERFILES.esSuperAdmin());
+            if (btnNuevo) btnNuevo.addEventListener('click', () => { if (puedeGestionarPerfiles()) abrirModalFormularioPerfil(null); });
+            if (btnPrimero) btnPrimero.addEventListener('click', () => { if (puedeGestionarPerfiles()) abrirModalFormularioPerfil(null); });
+            if (btnGestionar) btnGestionar.addEventListener('click', () => { if (puedeGestionarPerfiles()) abrirModalGestionarPerfiles(); });
             if (btnExcel) btnExcel.addEventListener('click', () => {
+                if (!puedeGestionarPerfiles()) return;
                 if (window.PB_IMPORTAR) {
                     window.PB_IMPORTAR.abrirModalImportarExcel(async () => {
                         await cargarVistaDesdeIndexedDB();

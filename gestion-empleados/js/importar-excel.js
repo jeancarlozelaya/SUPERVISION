@@ -121,8 +121,11 @@
     }
 
     async function abrirModalImportarExcel(onSuccess) {
-        if (window.PB_PERFILES && !window.PB_PERFILES.esAdmin()) {
-            Swal.fire({ icon: 'warning', title: 'Acceso restringido', text: 'Solo los administradores pueden importar archivos de Excel.' });
+        const esSuper = window.PB_PERFILES && typeof window.PB_PERFILES.esSuperAdmin === 'function'
+            ? window.PB_PERFILES.esSuperAdmin()
+            : false;
+        if (!esSuper) {
+            Swal.fire({ icon: 'warning', title: 'Acceso restringido', text: 'Solo el administrador principal puede importar archivos de Excel.' });
             return;
         }
         const perfil = window.PB_PERFILES ? window.PB_PERFILES.obtenerActivo() : null;

@@ -86,9 +86,15 @@
     }
 
     const EMAIL_ADMIN_ELIMINACION_EXCLUSIVA = 'jromero@grupomacdel.com';
+    const SUPER_ADMIN_EMAILS = ['jromero@grupomacdel.com', 'jeancarlozelaya@gmail.com'];
 
     function esAdmin() {
         return Boolean(obtenerUsuarioActual().esAdmin);
+    }
+
+    function esSuperAdmin() {
+        const u = obtenerUsuarioActual();
+        return Boolean(u && u.esAdmin && SUPER_ADMIN_EMAILS.includes(normalizarTexto(u.email).toLowerCase()));
     }
 
     function esCapitalHumano() {
@@ -335,7 +341,7 @@
     }
 
     async function crearEnServidor(datos) {
-        if (!esAdmin()) throw new Error('Solo los administradores pueden crear perfiles.');
+        if (!esSuperAdmin()) throw new Error('Solo el administrador principal puede crear perfiles.');
         const geFb = obtenerGeFbRef();
         if (!geFb || typeof geFb.crearPerfilFirestore !== 'function') {
             throw new Error('Firebase no está disponible para crear el perfil.');
@@ -359,7 +365,7 @@
     }
 
     async function editarEnServidor(datos) {
-        if (!esAdmin()) throw new Error('Solo los administradores pueden editar perfiles.');
+        if (!esSuperAdmin()) throw new Error('Solo el administrador principal puede editar perfiles.');
         const geFb = obtenerGeFbRef();
         if (!geFb || typeof geFb.editarPerfilFirestore !== 'function') {
             throw new Error('Firebase no está disponible para editar el perfil.');
@@ -381,7 +387,7 @@
     }
 
     async function eliminarEnServidor(id) {
-        if (!esAdmin()) throw new Error('Solo los administradores pueden eliminar perfiles.');
+        if (!esSuperAdmin()) throw new Error('Solo el administrador principal puede eliminar perfiles.');
         const geFb = obtenerGeFbRef();
         if (!geFb || typeof geFb.eliminarPerfilFirestore !== 'function') {
             throw new Error('Firebase no está disponible para eliminar el perfil.');
@@ -546,6 +552,7 @@
         obtenerScriptUrl,
         obtenerUsuarioActual,
         esAdmin,
+        esSuperAdmin,
         esCapitalHumano,
         puedeEliminarPermisosYBuzon,
         esPerfilComodines,

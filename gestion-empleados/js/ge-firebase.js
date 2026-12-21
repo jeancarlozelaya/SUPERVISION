@@ -1209,9 +1209,21 @@
         return lista;
     }
 
+    const SUPER_ADMIN_EMAILS_GE = ['jromero@grupomacdel.com', 'jeancarlozelaya@gmail.com'];
+
+    function esSuperAdminGE(user) {
+        const ses = obtenerSesionActual() || {};
+        const rol = normalizarTexto(ses.role || '').toLowerCase();
+        const email = normalizarTexto((user && user.email) || ses.email || '').toLowerCase();
+        return rol === 'admin' && SUPER_ADMIN_EMAILS_GE.includes(email);
+    }
+
     async function crearPerfilFirestore(datos, opciones = {}) {
         const ctx = await asegurarContextoFirebase();
         const { db, sdk, fb, user } = ctx;
+        if (!esSuperAdminGE(user)) {
+            throw new Error('Solo el administrador principal puede crear perfiles.');
+        }
 
         const proyecto = truncar(datos.proyecto || '', 120);
         const ubicacion = truncar(datos.ubicacion || '', 160);
@@ -1309,6 +1321,9 @@
     async function editarPerfilFirestore(datos) {
         const ctx = await asegurarContextoFirebase();
         const { db, sdk, fb, user } = ctx;
+        if (!esSuperAdminGE(user)) {
+            throw new Error('Solo el administrador principal puede editar perfiles.');
+        }
         const perfilId = normalizarTexto(datos.id);
         if (!perfilId) throw new Error('Falta el identificador del perfil.');
 
@@ -1388,6 +1403,9 @@
     async function eliminarPerfilFirestore(perfilId) {
         const ctx = await asegurarContextoFirebase();
         const { db, sdk, fb, user } = ctx;
+        if (!esSuperAdminGE(user)) {
+            throw new Error('Solo el administrador principal puede eliminar perfiles.');
+        }
         const idLimpio = normalizarTexto(perfilId);
         if (!idLimpio) throw new Error('ID de perfil inválido.');
 
