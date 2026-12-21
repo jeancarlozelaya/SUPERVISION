@@ -3544,9 +3544,14 @@ window.SUPERVISION_FB = (function () {
         });
     }
 
-    async function guardarReporteYHallazgos({ reporte, hallazgos = [], programacionId = '' }) {
+    async function guardarReporteYHallazgos({ reporte, hallazgos = [], programacionId = '', permitirSinUrl = false }) {
         const user = await waitForAuthReady();
         if (!user) throw new Error('Debes iniciar sesión para guardar el reporte.');
+
+        const urlPdfVerificada = truncar((reporte && reporte.url) || '', 500);
+        if (!permitirSinUrl && !/^https?:\/\//i.test(urlPdfVerificada)) {
+            throw new Error('No se puede registrar la supervisión en la nube sin el enlace del archivo PDF confirmado en Google Drive/Sheets.');
+        }
 
         const reporteId = truncar(reporte.reporteId || generarIdSeguro('SUP'), 128).replace(/[^a-zA-Z0-9_-]/g, '_');
 
@@ -3888,6 +3893,24 @@ window.SUPERVISION_FB = (function () {
         }
         await notificarCambiosSupervisor(cambiosNotif);
         return { reporteId, hallazgoIds, alreadyExisted };
+    }
+
+    async function obtenerReportePorId(reporteId) {
+        const rid = truncar(reporteId || '', 128).replace(/[^a-zA-Z0-9_-]/g, '_');
+        if (!rid) return null;
+        await ensureInit();
+        const user = await waitForAuthReady();
+        if (!user) return null;
+        try {
+            const ref = sdk.doc(db, 'sup_reportes', rid);
+            const snap = typeof sdk.getDocFromServer === 'function'
+                ? await sdk.getDocFromServer(ref).catch(() => sdk.getDoc(ref))
+                : await sdk.getDoc(ref);
+            if (!snap || !snap.exists()) return null;
+            return { id: snap.id, ...snap.data() };
+        } catch (err) {
+            return null;
+        }
     }
 
     async function actualizarUrlReporte(reporteId, url) {
@@ -6824,6 +6847,7 @@ window.SUPERVISION_FB = (function () {
         consultarHallazgos,
         invalidarCacheConsultas,
         guardarReporteYHallazgos,
+        obtenerReportePorId,
         actualizarUrlReporte,
         actualizarFotosHallazgosDesdeDrive,
         actualizarHallazgo,

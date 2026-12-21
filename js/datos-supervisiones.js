@@ -1503,17 +1503,25 @@
 
                     botones = `<div class="d-flex justify-content-center flex-nowrap">${btnVer}${btnShare}${btnDownload}${btnEdit}${btnDelete}</div>`;
                 } else {
+                    const copiaLocal = rid && mapaReportesLocalesPorId.has(rid) ? mapaReportesLocalesPorId.get(rid) : null;
+                    const ridEscAttr = escapeHtml(rid).replace(/'/g, "\\'");
+                    const btnReintentoLocal = (copiaLocal && copiaLocal.pdfBase64)
+                        ? `<button class="btn btn-action btn-pdf" onclick="reintentarPdfLocalDesdeRevision('${ridEscAttr}')" title="PDF guardado en este dispositivo · Clic para reintentar subida ahora"><i class="fas fa-cloud-upload-alt"></i></button>`
+                        : '';
                     if (modoAdmin) {
                         const btnSyncFaltante = esSuperAdmin
-                            ? `<button class="btn btn-action btn-share" onclick="abrirImportarDesdeSheets()" title="PDF sin enlazar · Clic para sincronizar faltantes"><i class="fas fa-sync-alt"></i></button>`
+                            ? `<button class="btn btn-action btn-share" onclick="abrirImportarDesdeSheets()" title="PDF sin enlazar · Clic para sincronizar faltantes desde Sheets"><i class="fas fa-sync-alt"></i></button>`
                             : '';
                         botones = `<div class="d-flex justify-content-center align-items-center flex-nowrap">
+                            ${btnReintentoLocal}
                             ${btnSyncFaltante}
                             ${btnEdit}
                             <button class="btn btn-action btn-delete" onclick="confirmarEliminar(${origIndex})" title="Eliminar"><i class="fas fa-trash-alt"></i></button>
                         </div>`;
+                    } else if (btnReintentoLocal) {
+                        botones = `<div class="d-flex justify-content-center align-items-center flex-nowrap">${btnReintentoLocal}</div>`;
                     } else {
-                        botones = '<span class="badge bg-light text-muted border" title="Archivo PDF en proceso de enlace">Sin PDF</span>';
+                        botones = '<span class="badge bg-light text-muted border" title="El archivo PDF aún no termina de sincronizarse desde el dispositivo de origen">Sin PDF</span>';
                     }
                 }
 
@@ -2620,6 +2628,76 @@
                 Swal.fire('Error', e.message || 'No se pudo eliminar definitivamente.', 'error');
             }
         }
+
+        // =========================================================
+        // SINCRONIZACIÓN EN SEGUNDO PLANO Y REINTENTO LOCAL DE PDF
+        // =========================================================
+        let mapaReportesLocalesPorId = new Map();
+        let _timerRefreshTrasSync = null;
+
+        async function refrescarMapaReportesLocales(repintarTabla = false) {
+            if (!window.SUPERVISION_SYNC || typeof window.SUPERVISION_SYNC.obtenerMapaLocalPorReporteId !== 'function') return;
+            try {
+                mapaReportesLocalesPorId = await window.SUPERVISION_SYNC.obtenerMapaLocalPorReporteId();
+                if (repintarTabla && Array.isArray(listaHistorialVisibleActual) && listaHistorialVisibleActual.length > 0) {
+                    renderizarTabla(listaHistorialVisibleActual);
+                }
+            } catch (_) {}
+        }
+
+        async function reintentarPdfLocalDesdeRevision(reporteId) {
+            if (!reporteId || !window.SUPERVISION_SYNC || typeof window.SUPERVISION_SYNC.reintentarPorReporteId !== 'function') {
+                Swal.fire('No disponible', 'El motor de sincronización aún no está listo.', 'info');
+                return;
+            }
+            showLoading();
+            try {
+                const res = await window.SUPERVISION_SYNC.reintentarPorReporteId(reporteId);
+                hideLoading();
+                if (res && res.ok) {
+                    await refrescarMapaReportesLocales(false);
+                    consultarDatos(true, false);
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'PDF sincronizado',
+                        text: 'El archivo se subió a Google Drive/Sheets y ya está listo para visualizarse.',
+                        timer: 2200,
+                        showConfirmButton: false
+                    });
+                } else {
+                    Swal.fire('No se pudo subir aún', (res && res.error) || 'Se seguirá reintentando automáticamente en segundo plano.', 'warning');
+                }
+            } catch (err) {
+                hideLoading();
+                Swal.fire('Error', (err && err.message) || 'No se pudo completar la subida. Se reintentará automáticamente.', 'error');
+            }
+        }
+
+        window.addEventListener('pibrisa:sync-estado', () => {
+            refrescarMapaReportesLocales(true);
+        });
+
+        window.addEventListener('pibrisa:reporte-sincronizado', (ev) => {
+            const det = (ev && ev.detail) || {};
+            if (det.reporteId && det.pdfUrl && Array.isArray(rawReportesAnioFB)) {
+                rawReportesAnioFB.forEach((r) => {
+                    if (String(r.id || r.reporteId || '') === String(det.reporteId)) {
+                        r.url = det.pdfUrl;
+                        r.updatedAtMs = Date.now();
+                    }
+                });
+            }
+            refrescarMapaReportesLocales(false);
+            if (_timerRefreshTrasSync) clearTimeout(_timerRefreshTrasSync);
+            _timerRefreshTrasSync = setTimeout(() => {
+                _timerRefreshTrasSync = null;
+                if (typeof consultarDatos === 'function' && sesionActual) {
+                    consultarDatos(true, false);
+                }
+            }, 900);
+        });
+
+        refrescarMapaReportesLocales(false);
 
         // =========================================================
         // IMPORTAR HISTÓRICO DESDE GOOGLE SHEETS (SOLO ADMIN)

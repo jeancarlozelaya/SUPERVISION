@@ -2,9 +2,9 @@
 // Service Worker dedicado para el módulo independiente de Supervisión (PIBRISA)
 // Garantiza funcionamiento completo sin conexión para el Menú y Reporte de Supervisión.
 
-const CACHE_SHELL = 'pibrisa-sup-shell-v1.0.0';
-const CACHE_CDN = 'pibrisa-sup-cdn-v1.0.0';
-const CACHE_API = 'pibrisa-sup-api-v1.0.0';
+const CACHE_SHELL = 'pibrisa-sup-shell-v1.1.0';
+const CACHE_CDN = 'pibrisa-sup-cdn-v1.1.0';
+const CACHE_API = 'pibrisa-sup-api-v1.1.0';
 
 const APP_VERSION = CACHE_SHELL.replace('pibrisa-sup-shell-', '');
 
@@ -40,11 +40,11 @@ const CORE_ASSETS = [
     './js/mensajes-motivacionales.js?v=3.6.21',
     './js/supervision-catalogos.js?v=3.6.13',
     './js/supervision-catalogos.js?v=3.6.15',
+    './js/supervision-firebase.js?v=3.7.0',
     './js/supervision-firebase.js?v=3.6.22',
-    './js/supervision-firebase.js?v=3.6.15',
     './js/supervision-auth.js?v=3.6.22',
-    './js/supervision-auth.js?v=3.6.15',
-    './js/reporte-supervision.js?v=3.6.15'
+    './js/supervision-sync.js?v=3.7.0',
+    './js/reporte-supervision.js?v=3.7.0'
 ];
 
 // Librerías CDN requeridas por index.html y Reporte de Supervisión.html
@@ -81,6 +81,7 @@ const PROTECTED_CORE_PATHS = new Set([
     '/js/supervision-catalogos.js',
     '/js/supervision-firebase.js',
     '/js/supervision-auth.js',
+    '/js/supervision-sync.js',
     '/js/reporte-supervision.js'
 ]);
 
@@ -413,3 +414,174 @@ self.addEventListener('fetch', function (event) {
         return;
     }
 });
+
+// ============================================
+// BACKGROUND SYNC — SUBIDA DE PDFs EN SEGUNDO PLANO
+// ============================================
+const SW_SUP_DB_NAME = 'SupervisionImageDB';
+const SW_SUP_DB_VERSION = 3;
+const SW_STORE_PENDING = 'pending_reports';
+const SW_STORE_SESSION = 'sessionData';
+const SW_DEFAULT_UPLOAD_URL = 'https://script.google.com/macros/s/AKfycbwxH94MtVL17Yi5EqGSl2hZf-uPQ7P039_eNgn957RU5fm4kMa_775AFRd4Ri7wBLom5A/exec';
+
+function swOpenSupDB() {
+    return new Promise((resolve, reject) => {
+        const req = indexedDB.open(SW_SUP_DB_NAME, SW_SUP_DB_VERSION);
+        req.onupgradeneeded = (ev) => {
+            const idb = ev.target.result;
+            if (!idb.objectStoreNames.contains('images')) idb.createObjectStore('images', { keyPath: 'id', autoIncrement: true });
+            if (!idb.objectStoreNames.contains(SW_STORE_PENDING)) idb.createObjectStore(SW_STORE_PENDING, { keyPath: 'id', autoIncrement: true });
+            if (!idb.objectStoreNames.contains(SW_STORE_SESSION)) idb.createObjectStore(SW_STORE_SESSION, { keyPath: 'id' });
+        };
+        req.onsuccess = (ev) => resolve(ev.target.result);
+        req.onerror = (ev) => reject(ev.target.error);
+    });
+}
+
+function swExtraerPdfUrl(parsed) {
+    if (!parsed || typeof parsed !== 'object') return '';
+    const cands = [
+        parsed.pdfUrl, parsed.fileUrl, parsed.url, parsed.urlPdf, parsed.enlace, parsed.link, parsed.driveUrl,
+        parsed.data && parsed.data.pdfUrl, parsed.data && parsed.data.fileUrl, parsed.data && parsed.data.url
+    ];
+    for (const c of cands) {
+        const s = String(c || '').trim();
+        if (/^https?:\/\//i.test(s)) return s;
+    }
+    return '';
+}
+
+async function sincronizarReportesEnSegundoPlanoSW() {
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (clients && clients.length > 0) {
+        clients.forEach((client) => {
+            try { client.postMessage({ type: 'SW_TRIGGER_SYNC' }); } catch (_) {}
+        });
+        return;
+    }
+
+    // Sin ventanas abiertas: subir el PDF a Google Drive/Sheets y guardar checkpoint en IndexedDB
+    // para que el registro en Firebase se complete instantáneamente al abrir cualquier página.
+    let idb;
+    try {
+        idb = await swOpenSupDB();
+    } catch (_) {
+        return;
+    }
+
+    const endpointUrl = await new Promise((resolve) => {
+        try {
+            const tx = idb.transaction([SW_STORE_SESSION], 'readonly');
+            const req = tx.objectStore(SW_STORE_SESSION).get('sync_endpoint_url');
+            req.onsuccess = () => resolve((req.result && req.result.data) || SW_DEFAULT_UPLOAD_URL);
+            req.onerror = () => resolve(SW_DEFAULT_UPLOAD_URL);
+        } catch (_) {
+            resolve(SW_DEFAULT_UPLOAD_URL);
+        }
+    });
+
+    const pendientes = await new Promise((resolve) => {
+        try {
+            const tx = idb.transaction([SW_STORE_PENDING], 'readonly');
+            const req = tx.objectStore(SW_STORE_PENDING).getAll();
+            req.onsuccess = () => {
+                const all = Array.isArray(req.result) ? req.result : [];
+                resolve(all.filter((r) => r && r.estado === 'pendiente' && !r.driveSyncOk && r.pdfBase64));
+            };
+            req.onerror = () => resolve([]);
+        } catch (_) {
+            resolve([]);
+        }
+    });
+
+    if (!pendientes.length) {
+        try { idb.close(); } catch (_) {}
+        return;
+    }
+
+    let huboFallo = false;
+    for (const reporte of pendientes) {
+        const reporteIdFinal = String(reporte.reporteId || '').trim() || `SUP-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+        const requestData = {
+            action: 'enviarReporte',
+            reporteId: reporteIdFinal,
+            supervisor: reporte.supervisor || '',
+            proyecto: reporte.proyecto,
+            ubicacion: reporte.ubicacion || '',
+            subUbicacion: reporte.subUbicacion || '',
+            fecha: reporte.fecha,
+            hora: reporte.hora || '',
+            nombreArchivo: reporte.nombreArchivo || `${reporteIdFinal}.pdf`,
+            pdfBase64: reporte.pdfBase64,
+            resumenExtra: reporte.resumenExtra || '',
+            puntaje: reporte.puntaje !== undefined && reporte.puntaje !== null ? reporte.puntaje : '',
+            totalHallazgos: reporte.totalHallazgos !== undefined
+                ? reporte.totalHallazgos
+                : (Array.isArray(reporte.hallazgos) ? reporte.hallazgos.length : 0),
+            hallazgos: Array.isArray(reporte.hallazgos) ? reporte.hallazgos : []
+        };
+
+        try {
+            const resp = await fetch(endpointUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                credentials: 'omit',
+                redirect: 'follow',
+                body: JSON.stringify(requestData)
+            });
+            const textResp = await resp.text();
+            let parsed = null;
+            try { parsed = JSON.parse(textResp); } catch (_) { parsed = null; }
+            const pdfUrl = swExtraerPdfUrl(parsed);
+            if (!resp.ok || !parsed || parsed.success === false || parsed.status === 'error' || !pdfUrl) {
+                throw new Error((parsed && (parsed.error || parsed.message)) || 'Sin enlace PDF');
+            }
+
+            const listaFotosDrive = Array.isArray(parsed.hallazgosDetalle)
+                ? parsed.hallazgosDetalle
+                : (Array.isArray(parsed.hallazgos) ? parsed.hallazgos : []);
+
+            await new Promise((resolve) => {
+                const tx = idb.transaction([SW_STORE_PENDING], 'readwrite');
+                const store = tx.objectStore(SW_STORE_PENDING);
+                const getReq = store.get(reporte.id);
+                getReq.onsuccess = () => {
+                    const rec = getReq.result;
+                    if (rec && rec.estado === 'pendiente') {
+                        rec.reporteId = reporteIdFinal;
+                        rec.driveSyncOk = true;
+                        rec.drivePdfUrl = pdfUrl;
+                        rec.driveHallazgosDetalle = listaFotosDrive;
+                        rec.syncError = '';
+                        store.put(rec);
+                    }
+                };
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => resolve();
+                tx.onabort = () => resolve();
+            });
+        } catch (_) {
+            huboFallo = true;
+        }
+    }
+
+    try { idb.close(); } catch (_) {}
+
+    const postClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (postClients && postClients.length > 0) {
+        postClients.forEach((client) => {
+            try { client.postMessage({ type: 'SW_STEP1_DONE' }); } catch (_) {}
+        });
+    }
+
+    if (huboFallo) {
+        throw new Error('Reintentar Background Sync');
+    }
+}
+
+self.addEventListener('sync', function (event) {
+    if (event.tag === 'pibrisa-sync-reportes') {
+        event.waitUntil(sincronizarReportesEnSegundoPlanoSW());
+    }
+});
+

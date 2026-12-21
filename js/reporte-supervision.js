@@ -53,6 +53,9 @@ let editingPendingId = null;
 let editingPendingLabel = '';
 
 function actualizarBannerEdicionPendiente() {
+    if (window.SUPERVISION_SYNC && typeof window.SUPERVISION_SYNC.setEditingPendingId === 'function') {
+        window.SUPERVISION_SYNC.setEditingPendingId(editingPendingId);
+    }
     const $banner = $('#banner-editando-pendiente');
     if (!$banner.length) return;
     if (editingPendingId) {
@@ -2305,12 +2308,27 @@ document.addEventListener('DOMContentLoaded', async function() {
             }).catch(() => {});
         }
         sincronizarPoliticaGpsSilenciosa(typeof navigator === 'undefined' || navigator.onLine !== false).catch(() => {});
-        // Al recuperar internet mientras el reporte está abierto, reactivar sesión de Firebase silenciosamente para sincronizar sin recargar
+        // Al recuperar internet mientras el reporte está abierto, reactivar sesión de Firebase y disparar sincronización en segundo plano
         window.addEventListener('online', () => {
             if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.ensureFirebaseSession === 'function') {
                 window.SUPERVISION_AUTH.ensureFirebaseSession().catch(() => {});
             }
             sincronizarPoliticaGpsSilenciosa(false).catch(() => {});
+            if (window.SUPERVISION_SYNC && typeof window.SUPERVISION_SYNC.programarSincronizacion === 'function') {
+                window.SUPERVISION_SYNC.programarSincronizacion({ delayMs: 800, ignorarBackoff: true, motivo: 'reporte_online' });
+            }
+        });
+        window.addEventListener('pibrisa:sync-estado', () => {
+            actualizarContadorPendientes();
+            if ($('#modalSync').hasClass('show') && !window.isSyncing) {
+                renderizarModalPendientes();
+            }
+        });
+        window.addEventListener('pibrisa:reporte-sincronizado', () => {
+            actualizarContadorPendientes();
+            if ($('#modalSync').hasClass('show') && !window.isSyncing) {
+                renderizarModalPendientes();
+            }
         });
         inicializarAnotadorFoto();
         actualizarScoreEnVivo();
@@ -3451,9 +3469,29 @@ async function ensureLogoBase64() {
 // =========================================================================
 
 function getPdfCompressionParams(numFotos) {
-    if (numFotos <= 10) return { quality: 0.72, maxWidth: 1000 };
-    if (numFotos <= 25) return { quality: 0.65, maxWidth: 800 };
-    return { quality: 0.60, maxWidth: 700 };
+    if (numFotos <= 8) return { quality: 0.72, maxWidth: 960 };
+    if (numFotos <= 20) return { quality: 0.64, maxWidth: 800 };
+    if (numFotos <= 35) return { quality: 0.58, maxWidth: 680 };
+    return { quality: 0.52, maxWidth: 600 };
+}
+
+function contarTotalFotosReporte(data) {
+    let total = 0;
+    const pagesSorted = [...paginasDisponibles].sort((a, b) => a.orden - b.orden);
+    for (const pageConfig of pagesSorted) {
+        if (!pageConfig || !pageConfig.areaKey) continue;
+        const { areaKey, tipo } = pageConfig;
+        if (!data.toggles || data.toggles[`calificar-${areaKey}`] !== 'si') continue;
+        if (tipo === 'multiple' && data.paginasMultiplesActivas && data.paginasMultiplesActivas.includes(areaKey)) {
+            const lista = (data.multipleData && data.multipleData[areaKey]) || [];
+            lista.forEach(item => {
+                if (item && Array.isArray(item.fotos)) total += item.fotos.length;
+            });
+        } else {
+            total += recolectarFotosDeArea(areaKey, data.fotos).length;
+        }
+    }
+    return total;
 }
 
 function compressImageForPDF(base64String, quality = 0.72, maxWidth = 900) {
@@ -3490,7 +3528,7 @@ const addPageFooters = (doc) => {
     }
 };
 
-const addPhotos = async (doc, imageIds, yPosRef, pageHeight, margin) => {
+const addPhotos = async (doc, imageIds, yPosRef, pageHeight, margin, totalFotosGlobal = null) => {
     if (!imageIds || imageIds.length === 0) return yPosRef.y;
     let yPos = yPosRef.y + 10;
     const imgWidth = 160, imgHeight = 120;
@@ -3499,7 +3537,8 @@ const addPhotos = async (doc, imageIds, yPosRef, pageHeight, margin) => {
     const spacingY = imgHeight + 15;
     let imgCount = 0;
 
-    const params = getPdfCompressionParams(imageIds.length);
+    const totalParaCompresion = Math.max(Number(totalFotosGlobal) || 0, imageIds.length);
+    const params = getPdfCompressionParams(totalParaCompresion);
 
     for (const id of imageIds) {
         await new Promise(resolve => setTimeout(resolve, 0));
@@ -3514,7 +3553,7 @@ const addPhotos = async (doc, imageIds, yPosRef, pageHeight, margin) => {
             doc.addPage(); yPos = margin; imgCount = 0;
             y = Math.floor(imgCount / 3) * spacingY + yPos;
         }
-        doc.addImage(compressedBase64, 'JPEG', x, y, imgWidth, imgHeight);
+        doc.addImage(compressedBase64, 'JPEG', x, y, imgWidth, imgHeight, undefined, 'FAST');
         imgCount++;
     }
     yPosRef.y = yPos + (Math.ceil(imgCount / 3) * spacingY) + 20;
@@ -3659,6 +3698,7 @@ async function generatePDFContent(doc, data, yPosRef) {
     const pageHeight = doc.internal.pageSize.height;
     const margin = 40;
     let isFirstSection = true;
+    const totalFotosGlobal = contarTotalFotosReporte(data);
     const pagesSorted = [...paginasDisponibles].sort((a, b) => a.orden - b.orden);
     for (const pageConfig of pagesSorted) {
         if (pageConfig.tipo === 'simple') {
@@ -3668,7 +3708,7 @@ async function generatePDFContent(doc, data, yPosRef) {
                 isFirstSection = false;
                 addQuestionsTable(doc, areaKey, QUESTIONS_CONFIG[areaKey], data, yPosRef);
                 const fotosArea = recolectarFotosDeArea(areaKey, data.fotos);
-                if (fotosArea.length > 0) await addPhotos(doc, fotosArea, yPosRef, pageHeight, margin);
+                if (fotosArea.length > 0) await addPhotos(doc, fotosArea, yPosRef, pageHeight, margin, totalFotosGlobal);
             }
         } else if (pageConfig.tipo === 'multiple' && data.paginasMultiplesActivas && data.paginasMultiplesActivas.includes(pageConfig.areaKey)) {
             const { areaKey, titulo } = pageConfig;
@@ -3677,7 +3717,7 @@ async function generatePDFContent(doc, data, yPosRef) {
                     addSectionTitle(doc, `${titulo}: ${item.numero}`, yPosRef, !isFirstSection);
                     isFirstSection = false;
                     addMultipleItemTable(doc, item, QUESTIONS_CONFIG[areaKey], yPosRef);
-                    if (item.fotos) await addPhotos(doc, item.fotos, yPosRef, pageHeight, margin);
+                    if (item.fotos) await addPhotos(doc, item.fotos, yPosRef, pageHeight, margin, totalFotosGlobal);
                 }
             }
         } else if (pageConfig.tipo === 'multiple') {
@@ -3687,7 +3727,7 @@ async function generatePDFContent(doc, data, yPosRef) {
                 isFirstSection = false;
                 addQuestionsTable(doc, areaKey, QUESTIONS_CONFIG[areaKey], data, yPosRef);
                 const fotosArea = recolectarFotosDeArea(areaKey, data.fotos);
-                if (fotosArea.length > 0) await addPhotos(doc, fotosArea, yPosRef, pageHeight, margin);
+                if (fotosArea.length > 0) await addPhotos(doc, fotosArea, yPosRef, pageHeight, margin, totalFotosGlobal);
             }
         }
     }
@@ -3760,7 +3800,7 @@ async function generatePDF() {
 
         showLoadingOverlay("Por favor espera un momento...", "");
         const { jsPDF } = window.jspdf;
-        const doc = new jsPDF('p', 'pt', 'letter');
+        const doc = new jsPDF({ orientation: 'p', unit: 'pt', format: 'letter', compress: true });
         let fechaFormateada = 'dd-mm-aaaa';
         if (data.fecha) { const parts = data.fecha.split('-'); if (parts.length === 3) fechaFormateada = `${parts[2]}-${parts[1]}-${parts[0]}`; }
         const proyecto = data.proyecto || window.lastProyectoSeleccionado || 'Proyecto';
@@ -3919,6 +3959,21 @@ async function generatePDF() {
         // Limpiar el formulario automáticamente una vez guardado en Pendientes
         await limpiarFormularioVisualYDatos();
 
+        // Iniciar sincronización automática en segundo plano (y registrar Background Sync si está sin conexión)
+        const onlineAhora = (typeof navigator === 'undefined' || navigator.onLine !== false);
+        if (window.SUPERVISION_SYNC) {
+            if (typeof window.SUPERVISION_SYNC.registrarBackgroundSyncSW === 'function') {
+                window.SUPERVISION_SYNC.registrarBackgroundSyncSW().catch(() => {});
+            }
+            if (onlineAhora && typeof window.SUPERVISION_SYNC.programarSincronizacion === 'function') {
+                window.SUPERVISION_SYNC.programarSincronizacion({
+                    delayMs: 900,
+                    ignorarBackoff: true,
+                    motivo: eraEdicionPendiente ? 'reporte_actualizado' : 'reporte_guardado'
+                });
+            }
+        }
+
         hideLoadingOverlay();
         const scoreBadgeHtml = resumenCalidad.puntaje !== null
             ? `<div class="mb-2 fw-bold" style="font-size:1.1rem; color:${resumenCalidad.puntaje >= 90 ? '#15803d' : (resumenCalidad.puntaje >= 75 ? '#b45309' : '#b91c1c')};">Porcentaje de Cumplimiento: ${resumenCalidad.puntaje.toFixed(1)}%</div>`
@@ -3929,12 +3984,17 @@ async function generatePDF() {
         const shareImgBtnHtml = hallazgosConfirmados.length > 0
             ? `<div class="mt-2 mb-1"><button type="button" id="btn-compartir-evidencia-img" class="btn btn-sm btn-success rounded-pill px-3"><i class="fab fa-whatsapp me-1"></i>Compartir Evidencia (Imagen)</button></div>`
             : '';
+        const estadoSyncMsg = onlineAhora
+            ? (eraEdicionPendiente
+                ? 'Los cambios reemplazaron el reporte y se está sincronizando automáticamente en segundo plano.'
+                : 'El reporte se está enviando automáticamente a Google Drive, Sheets y la nube en segundo plano.')
+            : 'Sin conexión por ahora: el reporte quedó seguro y se sincronizará automáticamente apenas recuperes internet desde cualquier pantalla.';
 
         Swal.fire({
             title: eraEdicionPendiente ? '¡Reporte Actualizado!' : '¡Reporte Guardado!',
-            html: `<div class="text-center">${scoreBadgeHtml}${hallazgosInfoHtml}<p class="mb-1">${eraEdicionPendiente ? 'Los cambios reemplazaron el reporte pendiente.' : 'El reporte está listo y se enviará una vez se sincronice.'}</p>${shareImgBtnHtml}<p class="small text-muted mt-2 mb-0">El formulario se limpió automáticamente. Si necesitas hacer cambios, podrás modificarlo desde Pendientes antes de sincronizar.</p></div>`,
+            html: `<div class="text-center">${scoreBadgeHtml}${hallazgosInfoHtml}<p class="mb-1">${estadoSyncMsg}</p>${shareImgBtnHtml}<p class="small text-muted mt-2 mb-0">Puedes seguir trabajando o cambiar de pantalla; si falla la red, el sistema reintentará automáticamente.</p></div>`,
             icon: 'success', allowOutsideClick: false, showCloseButton: true,
-            confirmButtonText: '<i class="fas fa-list-ul me-2"></i> Ver Pendientes',
+            confirmButtonText: '<i class="fas fa-list-ul me-2"></i> Ver Envíos',
             confirmButtonColor: '#2c3e50',
             showCancelButton: false,
             didOpen: () => {
@@ -4100,16 +4160,31 @@ async function renderizarModalPendientes() {
     if (pendientes.length > 0) $badgeTab.text(pendientes.length).show(); else $badgeTab.hide();
     if (pendientes.length === 0) $listaPendientes.html('<div class="text-center p-4 text-muted small">No hay reportes pendientes.</div>');
     else {
+        const syncingId = (window.SUPERVISION_SYNC && typeof window.SUPERVISION_SYNC.obtenerItemActualId === 'function')
+            ? window.SUPERVISION_SYNC.obtenerItemActualId()
+            : null;
         pendientes.forEach(reporte => {
             const fechaObj = new Date(reporte.creadoEn);
             const fechaStr = fechaObj.toLocaleDateString() + ' ' + fechaObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            let estadoBadgeHtml = '<span class="badge bg-warning text-dark rounded-pill mt-1" style="font-size: 0.7rem;">Pendiente</span>';
+            if (syncingId && syncingId === reporte.id) {
+                estadoBadgeHtml = '<span class="badge bg-info text-dark rounded-pill mt-1" style="font-size: 0.7rem;"><i class="fas fa-spinner fa-spin me-1"></i>Sincronizando...</span>';
+            } else if (reporte.driveSyncOk) {
+                estadoBadgeHtml = '<span class="badge bg-primary rounded-pill mt-1" style="font-size: 0.7rem;"><i class="fas fa-cloud me-1"></i>PDF en Drive · Enlazando nube</span>';
+            } else if (reporte.syncError) {
+                estadoBadgeHtml = '<span class="badge bg-danger rounded-pill mt-1" style="font-size: 0.7rem;"><i class="fas fa-rotate me-1"></i>Reintentando automáticamente</span>';
+            }
+            const errHintHtml = reporte.syncError
+                ? `<div class="sync-error-detail small text-danger mt-1 text-truncate" title="${escapeHtmlSafe(reporte.syncError)}">${escapeHtmlSafe(reporte.syncError)}</div>`
+                : '';
             $listaPendientes.append(`
-                <div class="list-group-item d-flex align-items-center" id="row-reporte-${reporte.id}">
+                <div class="list-group-item d-flex align-items-center flex-wrap" id="row-reporte-${reporte.id}">
                     <div class="me-2 checkbox-container"><input class="form-check-input check-pendiente fs-5" type="checkbox" value="${reporte.id}"></div>
                     <div class="flex-grow-1 overflow-hidden me-2">
                         <h6 class="mb-0 fw-bold text-dark text-truncate">${reporte.proyecto}${reporte.ubicacion ? ' - ' + reporte.ubicacion : ''}${reporte.subUbicacion ? ' - ' + reporte.subUbicacion : ''}</h6>
                         <small class="text-muted d-block"><i class="far fa-calendar-alt me-1"></i>${fechaStr}</small>
-                        <span class="badge bg-warning text-dark rounded-pill mt-1" style="font-size: 0.7rem;">Pendiente</span>
+                        ${estadoBadgeHtml}
+                        ${errHintHtml}
                     </div>
                     <div class="status-wrapper ms-auto" style="display:none;"></div>
                     <div class="action-buttons ms-auto d-flex gap-1">
@@ -4157,14 +4232,32 @@ function actualizarBotonesSeleccion() {
 async function procesarColaDeEnvio(listaDeReportes) {
     if (listaDeReportes.length === 0) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (window.SUPERVISION_SYNC && typeof window.SUPERVISION_SYNC.registrarBackgroundSyncSW === 'function') {
+            window.SUPERVISION_SYNC.registrarBackgroundSyncSW().catch(() => {});
+        }
         Swal.fire({
             icon: 'info',
             title: 'Sin conexión a internet',
-            text: 'Tus reportes permanecen guardados de forma segura en Pendientes. Cuando recuperes señal o Wi-Fi, vuelve a presionar Sincronizar.',
+            text: 'Tus reportes permanecen guardados de forma segura en Pendientes y se sincronizarán automáticamente en cuanto recuperes señal o Wi-Fi desde cualquier pantalla.',
             confirmButtonColor: '#2563eb'
         });
         return;
     }
+    if (!window.SUPERVISION_SYNC || typeof window.SUPERVISION_SYNC.sincronizarPendientes !== 'function') {
+        Swal.fire('Error', 'El motor de sincronización no está cargado. Recarga la página e intenta de nuevo.', 'error');
+        return;
+    }
+    if (window.SUPERVISION_SYNC.estaSincronizando && window.SUPERVISION_SYNC.estaSincronizando()) {
+        Swal.fire({
+            icon: 'info',
+            title: 'Sincronización en curso',
+            text: 'Ya se están subiendo tus reportes en segundo plano. Espera unos segundos a que finalice.',
+            timer: 2200,
+            showConfirmButton: false
+        });
+        return;
+    }
+
     const $btnPendientes = $('#btn-sincronizar-seleccionados');
     const originalHtmlPendientes = $btnPendientes.html();
     window.isSyncing = true;
@@ -4178,7 +4271,6 @@ async function procesarColaDeEnvio(listaDeReportes) {
     $('#lista-pendientes .checkbox-container, #lista-sincronizados .checkbox-container').addClass('d-none');
     $btnPendientes.show().html('<i class="fas fa-spinner fa-spin me-2"></i> Procesando...');
 
-    // Evitar que la pantalla del celular se apague o el usuario cierre la pestaña en medio de la subida
     let wakeLockSentinel = null;
     try {
         if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
@@ -4188,291 +4280,73 @@ async function procesarColaDeEnvio(listaDeReportes) {
     const onBeforeUnloadSync = (ev) => {
         if (!window.isSyncing) return;
         ev.preventDefault();
-        ev.returnValue = 'Hay reportes sincronizándose. Si sales ahora, el envío se interrumpirá.';
+        ev.returnValue = 'Hay reportes sincronizándose. Si sales ahora, el envío se reintentará al volver.';
         return ev.returnValue;
     };
     window.addEventListener('beforeunload', onBeforeUnloadSync);
 
-    let errores = 0, exitos = 0;
-    const erroresDetalles = [];
-    const SCRIPT_URL = window.PIBRISA_ENDPOINTS.SUPERVISION_ENVIAR;
-    const normTxtMatch = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
-
     try {
-        for (const reporte of listaDeReportes) {
-            const $row = $(`#row-reporte-${reporte.id}`);
-            const $status = $row.find('.status-wrapper');
-            $row.find('.action-buttons').addClass('d-none');
-            $row.find('.checkbox-container').addClass('d-none');
-            $row.find('.sync-error-detail').remove();
-            $status.html('<span class="badge bg-info text-dark"><i class="fas fa-spinner fa-spin"></i> 1/2 Subiendo PDF...</span>').fadeIn();
-            if ($row.length) $row[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
-            try {
-                // Pre-validación: confirmar sesión de Firebase antes de subir archivos a Drive/Sheets
-                if (!window.SUPERVISION_FB || typeof window.SUPERVISION_FB.guardarReporteYHallazgos !== 'function') {
-                    throw new Error('El módulo de Firebase no está listo. Recarga la página e intenta nuevamente.');
+        const idsSeleccionados = listaDeReportes.map(r => r.id).filter(Boolean);
+        const res = await window.SUPERVISION_SYNC.sincronizarPendientes({
+            ids: idsSeleccionados,
+            manual: true,
+            ignorarBackoff: true,
+            motivo: 'manual_modal',
+            onItemStart: (reporte) => {
+                const $row = $(`#row-reporte-${reporte.id}`);
+                const $status = $row.find('.status-wrapper');
+                $row.find('.action-buttons').addClass('d-none');
+                $row.find('.checkbox-container').addClass('d-none');
+                $row.find('.sync-error-detail').remove();
+                $status.html('<span class="badge bg-info text-dark"><i class="fas fa-spinner fa-spin"></i> 1/2 Subiendo PDF...</span>').fadeIn();
+                if ($row.length) $row[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            },
+            onItemPhase: (reporte, phase, label) => {
+                const $status = $(`#row-reporte-${reporte.id}`).find('.status-wrapper');
+                if (phase === 'drive_retry') {
+                    $status.html(`<span class="badge bg-warning text-dark"><i class="fas fa-spinner fa-spin"></i> ${escapeHtmlSafe(label)}</span>`);
+                } else if (phase === 'firebase') {
+                    $status.html('<span class="badge bg-primary"><i class="fas fa-spinner fa-spin"></i> 2/2 Guardando registro...</span>');
                 }
-                if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.ensureFirebaseSession === 'function') {
-                    await window.SUPERVISION_AUTH.ensureFirebaseSession().catch(() => null);
-                }
-
-                // Garantizar un reporteId estable y persistido localmente antes de subir (evita duplicados en reintentos)
-                const reporteIdFinal = String(reporte.reporteId || '').trim() || generarReporteId();
-                if (reporte.reporteId !== reporteIdFinal) {
-                    reporte.reporteId = reporteIdFinal;
-                    try { await actualizarReportePendiente(reporte); } catch (_) {}
-                }
-
-                // Normalizar fechaIso (YYYY-MM-DD) para guardar en la nube
-                const rawF = String(reporte.fecha || '').trim();
-                let fechaIsoFb = '';
-                const mDm = rawF.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
-                if (mDm) {
-                    fechaIsoFb = `${mDm[3]}-${mDm[2].padStart(2, '0')}-${mDm[1].padStart(2, '0')}`;
-                } else if (/^\d{4}-\d{2}-\d{2}/.test(rawF)) {
-                    fechaIsoFb = rawF.slice(0, 10);
-                } else {
-                    const hoyNow = new Date();
-                    fechaIsoFb = `${hoyNow.getFullYear()}-${String(hoyNow.getMonth() + 1).padStart(2, '0')}-${String(hoyNow.getDate()).padStart(2, '0')}`;
-                }
-
-                // =========================================================================
-                // PASO 1 (OBLIGATORIO PRIMERO): Subir PDF + registro a Google Drive / Sheets
-                // Nunca se escribe en Firebase si Google Sheets/Drive no confirmó con enlace PDF.
-                // =========================================================================
-                let pdfUrlFinal = '';
-                let listaFotosDrive = [];
-                let hallazgosCreadosDriveCount = 0;
-
-                if (reporte.driveSyncOk && /^https?:\/\//i.test(String(reporte.drivePdfUrl || '').trim())) {
-                    // Reintento inteligente: Drive/Sheets ya confirmó en un intento anterior; completar solo Firebase
-                    pdfUrlFinal = String(reporte.drivePdfUrl).trim();
-                    listaFotosDrive = Array.isArray(reporte.driveHallazgosDetalle) ? reporte.driveHallazgosDetalle : [];
-                    hallazgosCreadosDriveCount = listaFotosDrive.length;
-                } else {
-                    const requestData = {
-                        action: 'enviarReporte',
-                        reporteId: reporteIdFinal,
-                        supervisor: reporte.supervisor || '',
-                        proyecto: reporte.proyecto,
-                        ubicacion: reporte.ubicacion,
-                        subUbicacion: reporte.subUbicacion || '',
-                        fecha: reporte.fecha,
-                        hora: reporte.hora || '',
-                        nombreArchivo: reporte.nombreArchivo,
-                        pdfBase64: reporte.pdfBase64,
-                        resumenExtra: reporte.resumenExtra,
-                        puntaje: reporte.puntaje !== undefined && reporte.puntaje !== null ? reporte.puntaje : '',
-                        totalHallazgos: reporte.totalHallazgos !== undefined ? reporte.totalHallazgos : (Array.isArray(reporte.hallazgos) ? reporte.hallazgos.length : 0),
-                        hallazgos: Array.isArray(reporte.hallazgos) ? reporte.hallazgos : []
-                    };
-
-                    let jsonResp = null;
-                    let driveUploadOk = false;
-                    let ultimoErrorDrive = 'Sin respuesta del servidor de archivos';
-
-                    for (let intentoDrive = 1; intentoDrive <= 3; intentoDrive++) {
-                        if (intentoDrive > 1) {
-                            $status.html(`<span class="badge bg-warning text-dark"><i class="fas fa-spinner fa-spin"></i> Reintento ${intentoDrive}/3...</span>`);
-                        }
-                        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                        const timeoutId = controller ? setTimeout(() => controller.abort(), 120000) : null;
-                        try {
-                            const resp = await fetch(SCRIPT_URL, {
-                                method: 'POST',
-                                redirect: 'follow',
-                                signal: controller ? controller.signal : undefined,
-                                body: JSON.stringify(requestData)
-                            });
-                            const textResp = await resp.text();
-                            let parsed = null;
-                            try { parsed = JSON.parse(textResp); } catch (_) { parsed = null; }
-                            if (!resp.ok) {
-                                throw new Error((parsed && (parsed.error || parsed.message)) || `HTTP ${resp.status}`);
-                            }
-                            if (parsed && (parsed.success === false || parsed.status === 'error')) {
-                                throw new Error(parsed.error || parsed.message || 'Error en Google Sheets/Drive al guardar el reporte');
-                            }
-                            const urlDevuelta = String((parsed && (parsed.pdfUrl || parsed.fileUrl || parsed.url)) || '').trim();
-                            if (parsed && (parsed.success === true || parsed.duplicado === true) && /^https?:\/\//i.test(urlDevuelta)) {
-                                jsonResp = parsed;
-                                pdfUrlFinal = urlDevuelta;
-                                driveUploadOk = true;
-                                break;
-                            }
-                            throw new Error('Google Drive/Sheets no devolvió el enlace del PDF.');
-                        } catch (driveErr) {
-                            ultimoErrorDrive = driveErr && driveErr.name === 'AbortError'
-                                ? 'Tiempo de espera agotado al subir el PDF (conexión lenta)'
-                                : (driveErr && driveErr.message) || 'Fallo de red al subir a Google Drive/Sheets';
-                            console.warn(`Intento ${intentoDrive}/3 de subida a Google Drive/Sheets falló:`, ultimoErrorDrive);
-                            if (intentoDrive < 3) {
-                                await new Promise(r => setTimeout(r, intentoDrive * 2000));
-                            }
-                        } finally {
-                            if (timeoutId) clearTimeout(timeoutId);
-                        }
-                    }
-
-                    if (!driveUploadOk || !pdfUrlFinal) {
-                        throw new Error(`No se guardó en Google Sheets/Drive (${ultimoErrorDrive}). Permanece en Pendientes.`);
-                    }
-
-                    listaFotosDrive = Array.isArray(jsonResp && jsonResp.hallazgosDetalle)
-                        ? jsonResp.hallazgosDetalle
-                        : (Array.isArray(jsonResp && jsonResp.hallazgos) ? jsonResp.hallazgos : []);
-                    hallazgosCreadosDriveCount = Number((jsonResp && jsonResp.hallazgosCreados) || listaFotosDrive.length || 0);
-
-                    // Checkpoint local seguro: si Firebase falla o se corta la señal tras subir a Drive, el próximo reintento ya tiene la URL
-                    reporte.driveSyncOk = true;
-                    reporte.drivePdfUrl = pdfUrlFinal;
-                    reporte.driveHallazgosDetalle = listaFotosDrive;
-                    try { await actualizarReportePendiente(reporte); } catch (_) {}
-                }
-
-                // =========================================================================
-                // PASO 2: Guardar en Firebase YA CON EL ENLACE DEL PDF Y FOTOS ANTES
-                // =========================================================================
-                $status.html('<span class="badge bg-primary"><i class="fas fa-spinner fa-spin"></i> 2/2 Guardando registro...</span>');
-
-                const hallazgosOrig = Array.isArray(reporte.hallazgos) ? reporte.hallazgos : [];
-                const driveUsados = new Set();
-                const hallazgosParaFirebase = hallazgosOrig.map((h, idx) => {
-                    const copia = Object.assign({}, h);
-                    if (!copia.fotoAntesUrl && listaFotosDrive.length > 0) {
-                        let match = null;
-                        if (listaFotosDrive[idx] && !driveUsados.has(idx) && listaFotosDrive[idx].fotoAntesUrl) {
-                            match = listaFotosDrive[idx];
-                            driveUsados.add(idx);
-                        } else {
-                            const hArea = normTxtMatch(h.area);
-                            const hPreg = normTxtMatch(h.hallazgo || h.pregunta);
-                            const fIdx = listaFotosDrive.findIndex((hd, di) =>
-                                !driveUsados.has(di) &&
-                                hd && hd.fotoAntesUrl &&
-                                normTxtMatch(hd.area) === hArea &&
-                                normTxtMatch(hd.hallazgo || hd.pregunta) === hPreg
-                            );
-                            if (fIdx >= 0) {
-                                match = listaFotosDrive[fIdx];
-                                driveUsados.add(fIdx);
-                            }
-                        }
-                        if (match && /^https?:\/\//i.test(String(match.fotoAntesUrl || '').trim())) {
-                            copia.fotoAntesUrl = String(match.fotoAntesUrl).trim();
-                        }
-                    }
-                    return copia;
-                });
-
-                const payloadGuardar = {
-                    reporte: {
-                        reporteId: reporteIdFinal,
-                        supervisor: reporte.supervisor || '',
-                        proyecto: reporte.proyecto,
-                        ubicacion: reporte.ubicacion || '',
-                        subUbicacion: reporte.subUbicacion || '',
-                        fecha: reporte.fecha,
-                        fechaIso: fechaIsoFb,
-                        hora: reporte.hora || '',
-                        horaInicio: reporte.horaInicio || '',
-                        duracionMinutos: reporte.duracionMinutos !== undefined ? reporte.duracionMinutos : null,
-                        gpsLat: reporte.gpsLat !== undefined ? reporte.gpsLat : null,
-                        gpsLng: reporte.gpsLng !== undefined ? reporte.gpsLng : null,
-                        gpsPrecisionM: reporte.gpsPrecisionM !== undefined ? reporte.gpsPrecisionM : null,
-                        gpsCapturadoEn: reporte.gpsCapturadoEn || '',
-                        gpsInicioLat: reporte.gpsInicioLat !== undefined ? reporte.gpsInicioLat : null,
-                        gpsInicioLng: reporte.gpsInicioLng !== undefined ? reporte.gpsInicioLng : null,
-                        gpsInicioPrecisionM: reporte.gpsInicioPrecisionM !== undefined ? reporte.gpsInicioPrecisionM : null,
-                        gpsObligatorioActivo: typeof reporte.gpsObligatorioActivo === 'boolean' ? reporte.gpsObligatorioActivo : undefined,
-                        geocercaInicioOk: typeof reporte.geocercaInicioOk === 'boolean' ? reporte.geocercaInicioOk : undefined,
-                        geocercaInicioDistM: reporte.geocercaInicioDistM !== undefined && reporte.geocercaInicioDistM !== null ? reporte.geocercaInicioDistM : undefined,
-                        geocercaFinOk: typeof reporte.geocercaFinOk === 'boolean' ? reporte.geocercaFinOk : undefined,
-                        geocercaFinDistM: reporte.geocercaFinDistM !== undefined && reporte.geocercaFinDistM !== null ? reporte.geocercaFinDistM : undefined,
-                        geocercaRadioM: reporte.geocercaRadioM !== undefined && reporte.geocercaRadioM !== null ? reporte.geocercaRadioM : undefined,
-                        geocercaNivel: reporte.geocercaNivel || undefined,
-                        geocercaNombre: reporte.geocercaNombre || undefined,
-                        geocercaLat: reporte.geocercaLat !== undefined && reporte.geocercaLat !== null ? reporte.geocercaLat : undefined,
-                        geocercaLng: reporte.geocercaLng !== undefined && reporte.geocercaLng !== null ? reporte.geocercaLng : undefined,
-                        puntaje: reporte.puntaje !== undefined && reporte.puntaje !== null ? reporte.puntaje : null,
-                        url: pdfUrlFinal,
-                        seleccionMultiple: reporte.resumenExtra || ''
-                    },
-                    hallazgos: hallazgosParaFirebase,
-                    programacionId: reporte.programacionId || ''
-                };
-
-                let fbRes = null;
-                try {
-                    fbRes = await window.SUPERVISION_FB.guardarReporteYHallazgos(payloadGuardar);
-                } catch (fbErr) {
-                    console.warn('Reintentando registro en nube tras refrescar sesión:', fbErr);
-                    if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.ensureFirebaseSession === 'function') {
-                        await window.SUPERVISION_AUTH.ensureFirebaseSession().catch(() => null);
-                    }
-                    if (window.SUPERVISION_FB && typeof window.SUPERVISION_FB.refrescarTokenSesion === 'function') {
-                        await window.SUPERVISION_FB.refrescarTokenSesion().catch(() => null);
-                    }
-                    fbRes = await window.SUPERVISION_FB.guardarReporteYHallazgos(payloadGuardar);
-                }
-
-                if (!fbRes || !fbRes.reporteId) {
-                    throw new Error('Firebase no confirmó el guardado del reporte.');
-                }
-
-                // Si el documento ya existía en Firebase (p.ej. recuperación de un reporte previo sin enlace), garantizar que quede con URL y fotos Antes
-                if (fbRes.alreadyExisted) {
-                    if (pdfUrlFinal && typeof window.SUPERVISION_FB.actualizarUrlReporte === 'function') {
-                        let urlOk = await window.SUPERVISION_FB.actualizarUrlReporte(fbRes.reporteId, pdfUrlFinal);
-                        if (!urlOk) {
-                            await window.SUPERVISION_FB.refrescarTokenSesion?.().catch(() => null);
-                            urlOk = await window.SUPERVISION_FB.actualizarUrlReporte(fbRes.reporteId, pdfUrlFinal);
-                        }
-                        if (!urlOk) {
-                            throw new Error('No se pudo enlazar el PDF en Firebase. Intenta sincronizar nuevamente.');
-                        }
-                    }
-                    if (listaFotosDrive.length && typeof window.SUPERVISION_FB.actualizarFotosHallazgosDesdeDrive === 'function') {
-                        await window.SUPERVISION_FB.actualizarFotosHallazgosDesdeDrive(
-                            listaFotosDrive,
-                            fbRes.hallazgoIds || [],
-                            hallazgosOrig
-                        );
-                    }
-                }
-
-                let hallazgosCreadosMsg = '';
-                const cantH = (fbRes && fbRes.hallazgoIds && fbRes.hallazgoIds.length) || hallazgosCreadosDriveCount || 0;
-                if (cantH > 0) {
-                    hallazgosCreadosMsg = ` (+${cantH} hallazgo${cantH > 1 ? 's' : ''})`;
-                }
-                await marcarComoSincronizado(reporte.id, {
-                    reporteId: fbRes.reporteId || reporteIdFinal,
-                    pdfUrl: pdfUrlFinal
-                });
+            },
+            onItemSuccess: (reporte, info) => {
+                const $row = $(`#row-reporte-${reporte.id}`);
+                const $status = $row.find('.status-wrapper');
+                const cantH = (info && info.hallazgosCount) || 0;
+                const hallazgosCreadosMsg = cantH > 0 ? ` (+${cantH} hallazgo${cantH > 1 ? 's' : ''})` : '';
                 $status.html(`<span class="badge bg-success"><i class="fas fa-check"></i> Enviado${hallazgosCreadosMsg}</span>`);
                 $row.addClass('list-group-item-success');
-                exitos++;
-            } catch (error) {
-                console.error('Error subiendo reporte:', error);
-                const errDetalle = String((error && error.message) || 'Error al sincronizar').slice(0, 220);
-                erroresDetalles.push(`${reporte.proyecto || 'Reporte'}: ${errDetalle}`);
-                $status.html(`<span class="badge bg-danger"><i class="fas fa-times"></i> Error — Reintentar</span>`);
+            },
+            onItemError: (reporte, errDetalle) => {
+                const $row = $(`#row-reporte-${reporte.id}`);
+                const $status = $row.find('.status-wrapper');
+                $status.html('<span class="badge bg-danger"><i class="fas fa-rotate"></i> Reintentará solo</span>');
                 if ($row.length) {
                     const $errBox = $('<div class="sync-error-detail small text-danger mt-1 w-100"></div>').text(errDetalle);
                     $row.append($errBox);
                 }
-                errores++;
             }
-            await new Promise(r => setTimeout(r, 500));
-        }
-        if (errores === 0) {
+        });
+
+        const exitos = (res && res.exitos) || 0;
+        const errores = (res && res.errores) || 0;
+        const erroresDetalles = (res && res.erroresDetalles) || [];
+
+        if (res && res.skipped) {
+            await Swal.fire({
+                icon: 'info',
+                title: 'Sincronización activa en otra pestaña',
+                text: 'Otra ventana del sistema está subiendo tus reportes ahora mismo. Se actualizará automáticamente.',
+                timer: 2400,
+                showConfirmButton: false
+            });
+        } else if (errores === 0) {
             await Swal.fire({ icon: 'success', title: 'Proceso Completado', text: `Se enviaron ${exitos} reporte(s) correctamente a Google Sheets, Drive y la nube.`, timer: 1800, showConfirmButton: false, allowOutsideClick: false, allowEscapeKey: false });
         } else {
             const detalleResumen = erroresDetalles.slice(0, 3).join('\n');
             await Swal.fire({
-                title: 'Atención: algunos reportes no se enviaron',
-                text: `Enviados: ${exitos}. Con error (permanecen en Pendientes): ${errores}.\n\nDetalle: ${detalleResumen}\n\nVerifica tu conexión y vuelve a presionar Sincronizar sin cerrar la pantalla.`,
+                title: 'Algunos reportes siguen pendientes',
+                text: `Enviados: ${exitos}. Con error: ${errores}.\n\nDetalle: ${detalleResumen}\n\nNo te preocupes: el sistema los reintentará automáticamente en segundo plano desde cualquier pantalla en cuanto mejore la conexión.`,
                 icon: 'warning',
                 allowOutsideClick: false,
                 allowEscapeKey: false
@@ -4480,7 +4354,7 @@ async function procesarColaDeEnvio(listaDeReportes) {
         }
     } catch (e) {
         console.error('Error global en procesamiento de cola:', e);
-        await Swal.fire('Error', 'Hubo un problema procesando la cola.', 'error');
+        await Swal.fire('Error', 'Hubo un problema procesando la cola. Se reintentará automáticamente en segundo plano.', 'error');
     } finally {
         window.removeEventListener('beforeunload', onBeforeUnloadSync);
         try { if (wakeLockSentinel) await wakeLockSentinel.release(); } catch (_) {}
@@ -4841,7 +4715,7 @@ async function extraerHallazgosConFotos(hallazgosBase, data) {
                 try {
                     const raw = await getImageFromDB(firstId);
                     if (raw) {
-                        fotoAntesBase64 = await compressImageForPDF(raw, 0.7, 720);
+                        fotoAntesBase64 = await compressImageForPDF(raw, 0.65, 680);
                     }
                 } catch (e) {}
                 cacheFotoComprimida[firstId] = fotoAntesBase64;
