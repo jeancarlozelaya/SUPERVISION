@@ -5918,9 +5918,58 @@ window.SUPERVISION_FB = (function () {
     }
 
     const SUP_PHOTOS_CACHE_KEY = 'pibrisa_sup_photos_v1';
+    const SUP_DIR_CACHE_KEY = 'pibrisa_sup_dir_v1';
     const SUP_PHOTOS_TTL_MS = 15 * 60 * 1000;
     let _supPhotosMem = null;
     let _supPhotosMemAt = 0;
+    let _supDirMem = null;
+
+    function normalizarClaveFoto(v) {
+        return String(v || '')
+            .trim()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function leerCacheDirectorioUsuarios() {
+        if (_supDirMem && typeof _supDirMem === 'object') {
+            return { ..._supDirMem };
+        }
+        try {
+            const raw = localStorage.getItem(SUP_DIR_CACHE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.map && typeof parsed.map === 'object') {
+                    _supDirMem = { ...parsed.map };
+                    return { ..._supDirMem };
+                }
+            }
+        } catch (e) {}
+        return { ...ADMIN_NAMES_BY_EMAIL };
+    }
+
+    function guardarCacheDirectorioUsuarios(mapa = {}) {
+        const limpio = {};
+        Object.keys(ADMIN_NAMES_BY_EMAIL).forEach((em) => {
+            const nom = String(ADMIN_NAMES_BY_EMAIL[em] || '').trim();
+            if (em && nom && nom.toLowerCase() !== 'administrador') {
+                limpio[em.toLowerCase()] = nom;
+            }
+        });
+        Object.keys(mapa || {}).forEach((k) => {
+            const emailNorm = String(k || '').trim().toLowerCase();
+            const val = String(mapa[k] || '').trim();
+            if (emailNorm && val && val.toLowerCase() !== 'administrador') {
+                limpio[emailNorm] = val;
+            }
+        });
+        _supDirMem = limpio;
+        try {
+            localStorage.setItem(SUP_DIR_CACHE_KEY, JSON.stringify({ ts: Date.now(), map: limpio }));
+        } catch (e) {}
+        return limpio;
+    }
 
     function leerCacheFotosSupervisores() {
         if (_supPhotosMem && (Date.now() - _supPhotosMemAt) < SUP_PHOTOS_TTL_MS) {
@@ -5945,7 +5994,11 @@ window.SUPERVISION_FB = (function () {
         Object.keys(mapa || {}).forEach((k) => {
             const keyNorm = String(k || '').trim().toLowerCase();
             const val = String(mapa[k] || '').trim();
-            if (keyNorm && val) limpio[keyNorm] = val;
+            if (keyNorm && val) {
+                limpio[keyNorm] = val;
+                const sinAcentos = normalizarClaveFoto(keyNorm);
+                if (sinAcentos && !limpio[sinAcentos]) limpio[sinAcentos] = val;
+            }
         });
         _supPhotosMem = limpio;
         _supPhotosMemAt = Date.now();
@@ -5968,23 +6021,71 @@ window.SUPERVISION_FB = (function () {
         try {
             const esAdmin = await verificarEsAdmin(user);
             if (!esAdmin) return cached;
-            const [usrSnap, supSnap] = await Promise.all([
+            const [usrSnap, supSnap, accSnap, chSnap] = await Promise.all([
                 sdk.getDocs(sdk.query(sdk.collection(db, 'sup_usuarios'), sdk.limit(200))),
-                sdk.getDocs(sdk.query(sdk.collection(db, 'sup_supervisores'), sdk.limit(200))).catch(() => ({ docs: [] }))
+                sdk.getDocs(sdk.query(sdk.collection(db, 'sup_supervisores'), sdk.limit(200))).catch(() => ({ docs: [] })),
+                sdk.getDocs(sdk.query(sdk.collection(db, 'sup_accesos'), sdk.limit(200))).catch(() => ({ docs: [] })),
+                sdk.getDocs(sdk.query(sdk.collection(db, 'sup_capital_humano_accesos'), sdk.limit(100))).catch(() => ({ docs: [] }))
             ]);
             const mapa = {};
+            const dirEmails = {};
+            const fotoPorUid = {};
+            const registrarFoto = (clave, url) => {
+                const k = String(clave || '').trim().toLowerCase();
+                const u = String(url || '').trim();
+                if (!k || !u || k === 'administrador') return;
+                mapa[k] = u;
+                const sinAc = normalizarClaveFoto(k);
+                if (sinAc && sinAc !== 'administrador') mapa[sinAc] = u;
+            };
+
             (supSnap.docs || []).forEach((d) => {
                 const s = d.data() || {};
-                const nomKey = String(s.nombre || '').trim().toLowerCase();
-                const url = String(s.photoUrl || '').trim();
-                if (nomKey && url) mapa[nomKey] = url;
+                registrarFoto(s.nombre, s.photoUrl);
             });
-            usrSnap.docs.forEach((d) => {
+            (usrSnap.docs || []).forEach((d) => {
                 const u = d.data() || {};
-                const nomKey = String(u.nombre || '').trim().toLowerCase();
                 const url = String(u.photoUrl || '').trim();
-                if (nomKey && url) mapa[nomKey] = url;
+                if (url) {
+                    fotoPorUid[d.id] = url;
+                    registrarFoto(u.nombre, url);
+                }
             });
+            (accSnap.docs || []).forEach((d) => {
+                const a = d.data() || {};
+                const emailKey = String(a.email || d.id || '').trim().toLowerCase();
+                const nombreAcc = String(a.nombre || '').trim();
+                if (emailKey && nombreAcc && nombreAcc.toLowerCase() !== 'administrador') {
+                    dirEmails[emailKey] = nombreAcc;
+                }
+                const url = (a.linkedUid && fotoPorUid[a.linkedUid])
+                    || (nombreAcc ? (mapa[nombreAcc.toLowerCase()] || mapa[normalizarClaveFoto(nombreAcc)]) : '')
+                    || String(a.photoUrl || '').trim();
+                if (url) {
+                    if (nombreAcc) registrarFoto(nombreAcc, url);
+                    if (emailKey) registrarFoto(emailKey, url);
+                }
+            });
+            (chSnap.docs || []).forEach((d) => {
+                const c = d.data() || {};
+                const emailKey = String(c.email || d.id || '').trim().toLowerCase();
+                const nombreCh = String(c.nombre || '').trim();
+                if (emailKey && nombreCh) dirEmails[emailKey] = nombreCh;
+                const url = String(c.photoUrl || '').trim() || (c.linkedUid && fotoPorUid[c.linkedUid]) || '';
+                if (url) {
+                    if (nombreCh) registrarFoto(nombreCh, url);
+                    if (emailKey) registrarFoto(emailKey, url);
+                }
+            });
+            // Asegurar también la foto del usuario actual en el mapa (incluidos super-admins sin doc en sup_accesos)
+            const curEmail = normalizarEmail(user.email);
+            const curPhoto = fotoPorUid[user.uid] || String(user.photoURL || '').trim();
+            if (curPhoto) {
+                if (curEmail) registrarFoto(curEmail, curPhoto);
+                const nomAdmin = ADMIN_NAMES_BY_EMAIL[curEmail] || dirEmails[curEmail] || user.displayName || '';
+                if (nomAdmin) registrarFoto(nomAdmin, curPhoto);
+            }
+            guardarCacheDirectorioUsuarios(dirEmails);
             return guardarCacheFotosSupervisores(mapa);
         } catch (e) {
             return cached;
@@ -5996,10 +6097,12 @@ window.SUPERVISION_FB = (function () {
         if (!user) throw new Error('Debes iniciar sesión para actualizar tu foto de perfil.');
         const urlLimpia = truncar(photoUrl || '', 500);
         let path = `sup_usuarios/${user.uid}`;
+        let nombrePerfilDoc = '';
         try {
             const supRef = sdk.doc(db, 'sup_usuarios', user.uid);
             const supSnap = await sdk.getDoc(supRef).catch(() => null);
             if (supSnap && supSnap.exists()) {
+                nombrePerfilDoc = String((supSnap.data() || {}).nombre || '').trim();
                 await sdk.updateDoc(supRef, {
                     photoUrl: urlLimpia,
                     updatedAt: sdk.serverTimestamp()
@@ -6013,6 +6116,7 @@ window.SUPERVISION_FB = (function () {
                 if (!chSnap || !chSnap.exists()) {
                     throw new Error('No se encontró tu perfil de usuario para actualizar la foto.');
                 }
+                nombrePerfilDoc = String((chSnap.data() || {}).nombre || '').trim();
                 path = `sup_capital_humano_accesos/${emailLimpio}`;
                 await sdk.updateDoc(chRef, {
                     photoUrl: urlLimpia,
@@ -6023,13 +6127,25 @@ window.SUPERVISION_FB = (function () {
                 await sdk.updateProfile(user, { photoURL: urlLimpia });
             } catch (eAuth) {}
             try {
-                const nom = String(user.displayName || '').trim().toLowerCase();
-                if (nom) {
-                    const currentMap = leerCacheFotosSupervisores();
-                    if (urlLimpia) currentMap[nom] = urlLimpia;
-                    else delete currentMap[nom];
-                    guardarCacheFotosSupervisores(currentMap);
-                }
+                const currentMap = leerCacheFotosSupervisores();
+                const emailKey = normalizarEmail(user.email);
+                const claves = [
+                    nombrePerfilDoc,
+                    ADMIN_NAMES_BY_EMAIL[emailKey] || '',
+                    user.displayName || '',
+                    emailKey
+                ].map(v => String(v || '').trim().toLowerCase()).filter(v => v && v !== 'administrador');
+                claves.forEach((k) => {
+                    const sinAc = normalizarClaveFoto(k);
+                    if (urlLimpia) {
+                        currentMap[k] = urlLimpia;
+                        if (sinAc) currentMap[sinAc] = urlLimpia;
+                    } else {
+                        delete currentMap[k];
+                        if (sinAc) delete currentMap[sinAc];
+                    }
+                });
+                guardarCacheFotosSupervisores(currentMap);
             } catch (eMap) {}
             return { photoUrl: urlLimpia };
         } catch (err) {
@@ -6888,6 +7004,7 @@ window.SUPERVISION_FB = (function () {
         actualizarFotoPerfilUsuarioAdmin,
         subirYGuardarFotoPerfilParaUsuario,
         leerCacheFotosSupervisores,
+        leerCacheDirectorioUsuarios,
         obtenerMapaFotosSupervisores,
         TIPOS_ACTIVIDAD_AGENDA,
         obtenerResumenConsumoFirebase,

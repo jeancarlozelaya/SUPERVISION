@@ -32,20 +32,40 @@
             const auth = obtenerAuthRef();
             const ses = auth && typeof auth.getSession === 'function' ? auth.getSession() : null;
             if (ses) {
-                const nombre = normalizarTexto(ses.supervisor || ses.displayName || ses.email || 'Usuario');
-                let foto = normalizarTexto(ses.photoUrl || '');
-                if (!foto && auth && typeof auth.obtenerFotoSupervisor === 'function') {
-                    foto = normalizarTexto(auth.obtenerFotoSupervisor(nombre) || '');
+                const rolNorm = normalizarTexto(ses.role || 'supervisor').toLowerCase();
+                const emailNorm = normalizarTexto(ses.email || '').toLowerCase();
+                const supRaw = normalizarTexto(ses.supervisor || '');
+                const dispRaw = normalizarTexto(ses.displayName || '');
+                const esGenerico = (v) => !v || normalizarClave(v) === 'administrador';
+                let nombre = '';
+                if (rolNorm === 'admin' || esGenerico(supRaw)) {
+                    if (!esGenerico(dispRaw)) {
+                        nombre = dispRaw;
+                    } else if (emailNorm && auth && typeof auth.resolverNombrePorEmail === 'function') {
+                        nombre = normalizarTexto(auth.resolverNombrePorEmail(emailNorm)) || dispRaw || supRaw || emailNorm || 'Usuario';
+                    } else {
+                        nombre = dispRaw || supRaw || emailNorm || 'Usuario';
+                    }
+                } else {
+                    nombre = supRaw || dispRaw || emailNorm || 'Usuario';
                 }
+                let foto = '';
+                if (auth && typeof auth.obtenerFotoSupervisor === 'function') {
+                    foto = normalizarTexto(
+                        (!esGenerico(nombre) ? auth.obtenerFotoSupervisor(nombre) : '') ||
+                        (emailNorm ? auth.obtenerFotoSupervisor(emailNorm) : '') ||
+                        ''
+                    );
+                }
+                if (!foto) foto = normalizarTexto(ses.photoUrl || '');
                 if (foto && auth && typeof auth.normalizarUrlFotoPerfil === 'function') {
                     foto = auth.normalizarUrlFotoPerfil(foto);
                 }
-                const rolNorm = normalizarTexto(ses.role || 'supervisor').toLowerCase();
                 return {
                     uid: ses.uid || '',
                     nombre,
-                    displayName: normalizarTexto(ses.displayName || nombre),
-                    email: normalizarTexto(ses.email || '').toLowerCase(),
+                    displayName: normalizarTexto(!esGenerico(dispRaw) ? dispRaw : nombre),
+                    email: emailNorm,
                     foto,
                     role: rolNorm,
                     esAdmin: rolNorm === 'admin',

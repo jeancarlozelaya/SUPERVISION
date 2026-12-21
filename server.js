@@ -6,11 +6,12 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const ROOT_DIR = __dirname;
 
-const BLOCKED_PREFIXES = ['/node_modules', '/.git'];
+const BLOCKED_PREFIXES = ['/node_modules', '/.git', '/apps-script', '/public/assets/aistudio'];
 const BLOCKED_EXACT = new Set([
   '/server.js',
   '/package.json',
   '/package-lock.json',
+  '/.gitignore',
 ]);
 
 app.use((req, res, next) => {

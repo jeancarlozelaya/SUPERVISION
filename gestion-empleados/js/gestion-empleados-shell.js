@@ -1712,16 +1712,40 @@ window.addEventListener('message', async (event) => {
                 configurarEventos();
                 aplicarPermisosRolUI();
 
-                // Mostrar perfiles en caché y refrescar desde el servidor antes de quitar el loader inicial
+                // Mostrar perfiles en caché y refrescar desde el servidor (junto con fotos/directorio de usuarios para admins)
                 renderizarSelectorPerfiles();
                 if (navigator.onLine) {
-                    try {
-                        await window.PB_PERFILES.sincronizarDesdeServidor();
-                        renderizarSelectorPerfiles();
-                    } catch (e) {
-                        console.warn('No se pudieron actualizar perfiles desde el servidor:', e);
+                    const tareasInit = [];
+                    tareasInit.push(
+                        window.PB_PERFILES.sincronizarDesdeServidor()
+                            .then(() => { renderizarSelectorPerfiles(); })
+                            .catch((e) => { console.warn('No se pudieron actualizar perfiles desde el servidor:', e); })
+                    );
+                    if (ses.role === 'admin' && window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.sincronizarFotosSupervisoresAdmin === 'function') {
+                        tareasInit.push(
+                            window.SUPERVISION_AUTH.sincronizarFotosSupervisoresAdmin(true)
+                                .then(() => {
+                                    try {
+                                        const ifr = document.getElementById('iframeSubpagina');
+                                        if (ifr && ifr.contentWindow && typeof ifr.contentWindow.hidratarAvataresAutoresEnDOM === 'function') {
+                                            ifr.contentWindow.hidratarAvataresAutoresEnDOM();
+                                        }
+                                    } catch (e) {}
+                                })
+                                .catch(() => {})
+                        );
                     }
+                    await Promise.all(tareasInit);
                 }
+
+                window.addEventListener('pibrisa:fotos-supervisores-actualizadas', () => {
+                    try {
+                        const ifr = document.getElementById('iframeSubpagina');
+                        if (ifr && ifr.contentWindow && typeof ifr.contentWindow.hidratarAvataresAutoresEnDOM === 'function') {
+                            ifr.contentWindow.hidratarAvataresAutoresEnDOM();
+                        }
+                    } catch (e) {}
+                });
 
                 const activo = window.PB_PERFILES.obtenerActivo();
                 if (activo) {

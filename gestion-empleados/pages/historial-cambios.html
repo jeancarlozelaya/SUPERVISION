@@ -98,8 +98,8 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
     <script src="../../js/endpoints.js?v=3.6.18" defer></script>
     <script src="../../js/pibrisa-core.js" defer></script>
-    <script src="../js/perfiles.js?v=3.6.18" defer></script>
-    <script src="../js/config.js?v=3.6.18" defer></script>
+    <script src="../js/perfiles.js?v=3.7.1" defer></script>
+    <script src="../js/config.js?v=3.7.1" defer></script>
 </head>
 <body>
     <div id="gate-solo-admin" class="text-center py-5" style="display: none;">
@@ -308,7 +308,7 @@
 
             tbody.innerHTML = filtrados.map(h => {
                 const autorHtml = (typeof renderBadgeAutorHtml === 'function')
-                    ? renderBadgeAutorHtml(h.autorNombre || 'Sistema', h.autorFoto || '', '', { size: 22 })
+                    ? renderBadgeAutorHtml(h.autorNombre || 'Sistema', h.autorFoto || '', '', { size: 22, email: h.autorEmail || '' })
                     : escHtml(h.autorNombre || 'Sistema');
                 const tipoCls = h.tipoCambio === 'Agregado'
                     ? 'badge-tipo-agregado'

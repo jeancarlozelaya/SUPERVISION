@@ -1,0 +1,8 @@
+# Dependencias y entorno local
+node_modules/
+.env
+.env.local
+
+# Scripts de Google Apps Script (uso local / copiar y pegar en Apps Script, no subir a GitHub)
+apps-script/
+public/assets/aistudio/

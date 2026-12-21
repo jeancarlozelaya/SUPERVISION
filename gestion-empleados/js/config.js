@@ -138,28 +138,120 @@ function formatearFechaHoraLocal(isoStr) {
     }
 }
 
+function obtenerAuthSupervisionSeguro() {
+    try {
+        if (window.SUPERVISION_AUTH) return window.SUPERVISION_AUTH;
+        if (window.parent && window.parent !== window && window.parent.SUPERVISION_AUTH) {
+            return window.parent.SUPERVISION_AUTH;
+        }
+    } catch (e) {}
+    return null;
+}
+
+function resolverIdentidadAutorVivo(nombre, foto, email) {
+    let cleanName = String(nombre || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const auth = obtenerAuthSupervisionSeguro();
+    const esAdminGenerico = !cleanName || cleanName.toLowerCase() === 'administrador';
+
+    if (esAdminGenerico && cleanEmail && auth && typeof auth.resolverNombrePorEmail === 'function') {
+        const resuelto = String(auth.resolverNombrePorEmail(cleanEmail) || '').trim();
+        if (resuelto && resuelto.toLowerCase() !== 'administrador') {
+            cleanName = resuelto;
+        }
+    }
+
+    let fotoUrl = '';
+    if (auth && typeof auth.obtenerFotoSupervisor === 'function') {
+        if (cleanName && cleanName.toLowerCase() !== 'administrador') {
+            fotoUrl = String(auth.obtenerFotoSupervisor(cleanName) || '').trim();
+        }
+        if (!fotoUrl && cleanEmail) {
+            fotoUrl = String(auth.obtenerFotoSupervisor(cleanEmail) || '').trim();
+        }
+    }
+    if (!fotoUrl) {
+        fotoUrl = String(foto || '').trim();
+    }
+    if (fotoUrl && auth && typeof auth.normalizarUrlFotoPerfil === 'function') {
+        fotoUrl = auth.normalizarUrlFotoPerfil(fotoUrl);
+    }
+    return { nombre: cleanName, fotoUrl, email: cleanEmail };
+}
+
 function renderBadgeAutorHtml(nombre, foto, fecha, opts = {}) {
-    const cleanName = String(nombre || '').trim();
+    const resuelto = resolverIdentidadAutorVivo(nombre, foto, opts.email || '');
+    const cleanName = resuelto.nombre;
     if (!cleanName) return '';
     const esc = (s) => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
     const size = Math.max(18, parseInt(opts.size, 10) || 22);
     const iniciales = cleanName.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'U';
-    let fotoUrl = String(foto || '').trim();
-    if (!fotoUrl) {
-        try {
-            const auth = window.SUPERVISION_AUTH || (window.parent && window.parent.SUPERVISION_AUTH);
-            if (auth && typeof auth.obtenerFotoSupervisor === 'function') {
-                fotoUrl = auth.obtenerFotoSupervisor(cleanName) || '';
-            }
-        } catch (e) {}
-    }
+    const fotoUrl = resuelto.fotoUrl;
     const prefixHtml = opts.prefix ? '<span class="pb-autor-prefix">' + esc(opts.prefix) + '</span>' : '';
     const avatarHtml = fotoUrl
         ? '<span class="pb-autor-avatar" style="width:' + size + 'px;height:' + size + 'px;"><img src="' + esc(fotoUrl) + '" alt="' + esc(cleanName) + '" referrerpolicy="no-referrer" loading="lazy" onerror="this.style.display=\'none\';if(this.nextElementSibling)this.nextElementSibling.style.display=\'inline-flex\';"><span class="pb-autor-fallback" style="display:none;">' + esc(iniciales) + '</span></span>'
         : '<span class="pb-autor-avatar" style="width:' + size + 'px;height:' + size + 'px;"><span class="pb-autor-fallback">' + esc(iniciales) + '</span></span>';
     const fechaHtml = (fecha && opts.showFecha !== false) ? '<span class="pb-autor-fecha">· ' + esc(formatearFechaHoraLocal(fecha)) + '</span>' : '';
-    return '<span class="pb-autor-chip" title="' + esc(cleanName + (fecha ? ' (' + formatearFechaHoraLocal(fecha) + ')' : '')) + '">' + prefixHtml + avatarHtml + '<span class="pb-autor-nombre">' + esc(cleanName) + '</span>' + fechaHtml + '</span>';
+    return '<span class="pb-autor-chip" data-pb-autor-nombre="' + esc(cleanName) + '" data-pb-autor-email="' + esc(resuelto.email) + '" title="' + esc(cleanName + (fecha ? ' (' + formatearFechaHoraLocal(fecha) + ')' : '')) + '">' + prefixHtml + avatarHtml + '<span class="pb-autor-nombre">' + esc(cleanName) + '</span>' + fechaHtml + '</span>';
 }
+
+function hidratarAvataresAutoresEnDOM() {
+    try {
+        document.querySelectorAll('.pb-autor-chip[data-pb-autor-nombre]').forEach((chip) => {
+            const nomOrig = chip.getAttribute('data-pb-autor-nombre') || '';
+            const emailOrig = chip.getAttribute('data-pb-autor-email') || '';
+            const res = resolverIdentidadAutorVivo(nomOrig, '', emailOrig);
+            if (res.nombre && res.nombre !== nomOrig) {
+                chip.setAttribute('data-pb-autor-nombre', res.nombre);
+                const nomEl = chip.querySelector('.pb-autor-nombre');
+                if (nomEl) nomEl.textContent = res.nombre;
+            }
+            if (!res.fotoUrl) return;
+            const avatarEl = chip.querySelector('.pb-autor-avatar');
+            if (!avatarEl) return;
+            const imgEl = avatarEl.querySelector('img');
+            if (imgEl) {
+                if (imgEl.getAttribute('src') !== res.fotoUrl) {
+                    imgEl.setAttribute('src', res.fotoUrl);
+                    imgEl.style.display = '';
+                    const fbEl = avatarEl.querySelector('.pb-autor-fallback');
+                    if (fbEl) fbEl.style.display = 'none';
+                }
+            } else {
+                const fbEl = avatarEl.querySelector('.pb-autor-fallback');
+                const img = document.createElement('img');
+                img.src = res.fotoUrl;
+                img.alt = res.nombre || nomOrig;
+                img.referrerPolicy = 'no-referrer';
+                img.loading = 'lazy';
+                img.onerror = function () {
+                    this.style.display = 'none';
+                    if (fbEl) fbEl.style.display = 'inline-flex';
+                };
+                if (fbEl) {
+                    fbEl.style.display = 'none';
+                    avatarEl.insertBefore(img, fbEl);
+                } else {
+                    avatarEl.appendChild(img);
+                }
+            }
+        });
+    } catch (e) {}
+}
+
+(function registrarHidratacionAvatares() {
+    try {
+        window.addEventListener('pibrisa:fotos-supervisores-actualizadas', hidratarAvataresAutoresEnDOM);
+        if (window.parent && window.parent !== window) {
+            window.parent.addEventListener('pibrisa:fotos-supervisores-actualizadas', hidratarAvataresAutoresEnDOM);
+            window.addEventListener('unload', function () {
+                try {
+                    window.parent.removeEventListener('pibrisa:fotos-supervisores-actualizadas', hidratarAvataresAutoresEnDOM);
+                } catch (e) {}
+            });
+        }
+    } catch (e) {}
+})();
 
 function obtenerFechaNacimientoObj(fechaStr) {
     if (!fechaStr) return null;

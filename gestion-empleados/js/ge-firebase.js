@@ -541,6 +541,138 @@
         return null;
     }
 
+    function esNombreAutorGenerico(v) {
+        const k = normalizarSinAcentos(v || '');
+        return !k || k === 'administrador' || k === 'usuario' || k === 'sistema';
+    }
+
+    function resolverNombreAutorSesion(preferido, ses, user, emailPreferido, fallback = 'Usuario') {
+        const pref = normalizarTexto(preferido);
+        if (pref && !esNombreAutorGenerico(pref)) return truncar(pref, 120);
+        const s = ses || {};
+        const disp = normalizarTexto(s.displayName);
+        if (disp && !esNombreAutorGenerico(disp)) return truncar(disp, 120);
+        const sup = normalizarTexto(s.supervisor);
+        if (sup && !esNombreAutorGenerico(sup)) return truncar(sup, 120);
+        const uDisp = normalizarTexto(user && user.displayName);
+        if (uDisp && !esNombreAutorGenerico(uDisp)) return truncar(uDisp, 120);
+        const email = normalizarTexto(emailPreferido || s.email || (user && user.email) || '').toLowerCase();
+        const authHelper = obtenerAuthHelper();
+        if (email && authHelper && typeof authHelper.resolverNombrePorEmail === 'function') {
+            const byEmail = normalizarTexto(authHelper.resolverNombrePorEmail(email));
+            if (byEmail && !esNombreAutorGenerico(byEmail)) return truncar(byEmail, 120);
+        }
+        return truncar(pref || disp || sup || uDisp || email || fallback, 120);
+    }
+
+    function resolverFotoAutorSesion(preferida, autorNombre, ses, emailPreferido) {
+        const authHelper = obtenerAuthHelper();
+        const email = normalizarTexto(emailPreferido || (ses && ses.email) || '').toLowerCase();
+        if (authHelper && typeof authHelper.obtenerFotoSupervisor === 'function') {
+            const live = normalizarTexto(
+                (autorNombre && !esNombreAutorGenerico(autorNombre) ? authHelper.obtenerFotoSupervisor(autorNombre) : '') ||
+                (email ? authHelper.obtenerFotoSupervisor(email) : '') ||
+                ''
+            );
+            if (live) return truncar(live, 400);
+        }
+        return truncar(preferida || (ses && ses.photoUrl) || '', 400);
+    }
+
+    async function enriquecerAutoresGenericosConHistorial(ctx, perfilId, resultado) {
+        try {
+            const ses = obtenerSesionActual() || {};
+            if (normalizarTexto(ses.role || '').toLowerCase() !== 'admin') return;
+            const authHelper = obtenerAuthHelper();
+            if (!authHelper) return;
+
+            const listas = [
+                { arr: resultado.ausencias, acciones: ['registrar_ausencias_masivo', 'editar_ausencia'] },
+                { arr: resultado.disciplina, acciones: ['registrar_disciplina_masivo'] },
+                { arr: resultado.incidentes, acciones: ['registrar_incidente', 'editar_incidente'] }
+            ];
+
+            const mesesNecesarios = new Set();
+            let hayGenericos = false;
+            listas.forEach(({ arr }) => {
+                if (!Array.isArray(arr)) return;
+                arr.forEach((reg) => {
+                    if (!reg || typeof reg !== 'object') return;
+                    const nom = normalizarTexto(reg.modificadoPor);
+                    if (nom && nom.toLowerCase() === 'administrador') {
+                        hayGenericos = true;
+                        const modEn = normalizarTexto(reg.modificadoEn);
+                        if (/^\d{4}-\d{2}/.test(modEn)) {
+                            mesesNecesarios.add(modEn.slice(0, 7));
+                        }
+                    }
+                });
+            });
+            if (!hayGenericos || mesesNecesarios.size === 0) return;
+
+            const { db, sdk } = ctx;
+            const entriesPorMes = [];
+            const mesesArr = Array.from(mesesNecesarios).slice(0, 4);
+            const snaps = await Promise.all(mesesArr.map((mId) =>
+                sdk.getDoc(sdk.doc(db, 'ge_historial', mId)).catch(() => null)
+            ));
+            snaps.forEach((snap) => {
+                if (snap && snap.exists()) {
+                    const d = snap.data() || {};
+                    if (Array.isArray(d.entries)) {
+                        d.entries.forEach((e) => {
+                            if (e && e.perfilId === perfilId && e.autorEmail) {
+                                entriesPorMes.push(e);
+                            }
+                        });
+                    }
+                }
+            });
+            if (entriesPorMes.length === 0) return;
+
+            listas.forEach(({ arr, acciones }) => {
+                if (!Array.isArray(arr)) return;
+                arr.forEach((reg) => {
+                    if (!reg || normalizarTexto(reg.modificadoPor).toLowerCase() !== 'administrador') return;
+                    const tsReg = Date.parse(reg.modificadoEn || '');
+                    const colNom = normalizarSinAcentos(reg.nombre || '');
+                    let mejor = null;
+                    let mejorDiff = Infinity;
+                    entriesPorMes.forEach((e) => {
+                        if (!acciones.includes(e.accion)) return;
+                        const tsEnt = Date.parse(e.fechaHora || '');
+                        if (isNaN(tsReg) || isNaN(tsEnt)) return;
+                        const diff = Math.abs(tsEnt - tsReg);
+                        if (diff > 60000) return; // ventana máxima de 60s
+                        const det = normalizarSinAcentos(e.detalle || '');
+                        const coincideNombre = colNom && det.includes(colNom);
+                        const score = coincideNombre ? diff : (diff + 15000);
+                        if (score < mejorDiff) {
+                            mejorDiff = score;
+                            mejor = e;
+                        }
+                    });
+                    if (mejor && mejor.autorEmail) {
+                        const emailClean = normalizarTexto(mejor.autorEmail).toLowerCase();
+                        const nombreRes = (typeof authHelper.resolverNombrePorEmail === 'function')
+                            ? normalizarTexto(authHelper.resolverNombrePorEmail(emailClean))
+                            : '';
+                        const fotoRes = (typeof authHelper.obtenerFotoSupervisor === 'function')
+                            ? normalizarTexto(authHelper.obtenerFotoSupervisor(nombreRes || emailClean) || authHelper.obtenerFotoSupervisor(emailClean) || '')
+                            : '';
+                        reg.modificadoPorEmail = emailClean;
+                        if (nombreRes && nombreRes.toLowerCase() !== 'administrador') {
+                            reg.modificadoPor = nombreRes;
+                        }
+                        if (fotoRes) {
+                            reg.modificadoPorFoto = fotoRes;
+                        }
+                    }
+                });
+            });
+        } catch (e) {}
+    }
+
     async function asegurarContextoFirebase() {
         const fb = obtenerFb();
         if (!fb || typeof fb.ensureInit !== 'function') {
@@ -656,12 +788,15 @@
             const { db, sdk, user } = ctx;
             const mesId = obtenerMesActualId();
             const ses = obtenerSesionActual() || {};
+            const autorEmail = truncar(entrada.autorEmail || ses.email || user.email || '', 120);
             const autorNombre = truncar(
-                entrada.autorNombre || ses.supervisor || ses.displayName || user.displayName || user.email || 'Usuario',
+                resolverNombreAutorSesion(entrada.autorNombre, ses, user, autorEmail, 'Usuario'),
                 100
             );
-            const autorEmail = truncar(entrada.autorEmail || ses.email || user.email || '', 120);
-            const autorFoto = truncar(entrada.autorFoto || ses.photoUrl || '', 400);
+            const autorFoto = truncar(
+                resolverFotoAutorSesion(entrada.autorFoto, autorNombre, ses, autorEmail),
+                400
+            );
 
             const registro = {
                 id: 'aud_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
@@ -710,13 +845,30 @@
             }
         }));
 
+        const authHelper = obtenerAuthHelper();
         const todos = [];
         snaps.forEach((snap) => {
             if (snap && snap.exists()) {
                 const d = snap.data() || {};
                 if (Array.isArray(d.entries)) {
                     d.entries.forEach((e) => {
-                        if (e && typeof e === 'object') todos.push(e);
+                        if (e && typeof e === 'object') {
+                            const copia = { ...e };
+                            const em = normalizarTexto(copia.autorEmail || '').toLowerCase();
+                            if (em && esNombreAutorGenerico(copia.autorNombre) && authHelper && typeof authHelper.resolverNombrePorEmail === 'function') {
+                                const nomRes = normalizarTexto(authHelper.resolverNombrePorEmail(em));
+                                if (nomRes && !esNombreAutorGenerico(nomRes)) copia.autorNombre = nomRes;
+                            }
+                            if (authHelper && typeof authHelper.obtenerFotoSupervisor === 'function') {
+                                const fotoViva = normalizarTexto(
+                                    (!esNombreAutorGenerico(copia.autorNombre) ? authHelper.obtenerFotoSupervisor(copia.autorNombre) : '') ||
+                                    (em ? authHelper.obtenerFotoSupervisor(em) : '') ||
+                                    ''
+                                );
+                                if (fotoViva) copia.autorFoto = fotoViva;
+                            }
+                            todos.push(copia);
+                        }
                     });
                 }
             }
@@ -1491,6 +1643,8 @@
             }
         }
 
+        await enriquecerAutoresGenericosConHistorial(ctx, perfilId, resultado);
+
         return {
             datos: resultado,
             perfil: perfilNorm,
@@ -1608,11 +1762,13 @@
         }));
 
         const ses = obtenerSesionActual() || {};
-        const autorNombre = truncar(item.autorNombre || ses.supervisor || ses.displayName || user.displayName || user.email || 'Usuario', 100);
-        const autorFoto = truncar(item.autorFoto || ses.photoUrl || '', 400);
+        const autorEmail = truncar(item.autorEmail || ses.email || user.email || '', 120).toLowerCase();
+        const autorNombre = truncar(resolverNombreAutorSesion(item.autorNombre, ses, user, autorEmail, 'Usuario'), 100);
+        const autorFoto = truncar(resolverFotoAutorSesion(item.autorFoto, autorNombre, ses, autorEmail), 400);
         const ahoraIso = new Date().toISOString();
         const autorMeta = {
             modificadoPor: autorNombre,
+            modificadoPorEmail: autorEmail,
             modificadoPorFoto: autorFoto,
             modificadoEn: ahoraIso
         };
@@ -2144,6 +2300,7 @@
                 motivoRechazo,
                 comentarioAdmin: motivoRechazo,
                 modificadoPor: normalizarTexto(d.modificadoPor || ''),
+                modificadoPorEmail: normalizarTexto(d.modificadoPorEmail || ''),
                 modificadoPorFoto: normalizarTexto(d.modificadoPorFoto || ''),
                 modificadoEn: normalizarTexto(d.modificadoEn || '')
             });
@@ -2835,8 +2992,9 @@
         }
 
         const ses = obtenerSesionActual() || {};
-        const autorNombre = truncar(ses.displayName || ses.supervisor || user.displayName || 'Usuario', 100);
-        const autorFoto = truncar(ses.photoUrl || '', 400);
+        const autorEmail = truncar(ses.email || user.email || '', 120).toLowerCase();
+        const autorNombre = truncar(resolverNombreAutorSesion('', ses, user, autorEmail, 'Usuario'), 100);
+        const autorFoto = truncar(resolverFotoAutorSesion('', autorNombre, ses, autorEmail), 400);
         const ahoraIso = new Date().toISOString();
 
         let encontrado = null;
@@ -2848,6 +3006,7 @@
                     motivoRechazo: estado === 'Rechazado' ? motivoFinal : '',
                     comentarioAdmin: estado === 'Rechazado' ? motivoFinal : truncar(comentarioAdmin || '', 1000),
                     modificadoPor: autorNombre,
+                    modificadoPorEmail: autorEmail,
                     modificadoPorFoto: autorFoto,
                     modificadoEn: ahoraIso
                 };

@@ -239,6 +239,7 @@ window.SUPERVISION_AUTH = (function () {
             sessionStorage.removeItem(STORAGE_KEY);
             localStorage.removeItem(SUPERVISORES_CACHE_KEY);
             localStorage.removeItem('pibrisa_sup_photos_v1');
+            localStorage.removeItem('pibrisa_sup_dir_v1');
             clearPageSnapshotCaches();
             _pageSessionSig = '';
         } catch (e) {}
@@ -2525,15 +2526,67 @@ window.SUPERVISION_AUTH = (function () {
         return {};
     }
 
-    function obtenerFotoSupervisor(nombre) {
-        const key = String(nombre || '').trim().toLowerCase();
+    function normalizarClaveBusqueda(v) {
+        return String(v || '')
+            .trim()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function obtenerDirectorioUsuariosLocal() {
+        if (window.SUPERVISION_FB && typeof window.SUPERVISION_FB.leerCacheDirectorioUsuarios === 'function') {
+            return window.SUPERVISION_FB.leerCacheDirectorioUsuarios() || {};
+        }
+        try {
+            const raw = localStorage.getItem('pibrisa_sup_dir_v1');
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.map && typeof parsed.map === 'object') return parsed.map;
+            }
+        } catch (e) {}
+        return {};
+    }
+
+    function resolverNombrePorEmail(email) {
+        const key = String(email || '').trim().toLowerCase();
         if (!key) return '';
+        const dir = obtenerDirectorioUsuariosLocal();
+        if (dir[key] && String(dir[key]).trim().toLowerCase() !== 'administrador') {
+            return String(dir[key]).trim();
+        }
+        const ses = getSession();
+        if (ses && String(ses.email || '').trim().toLowerCase() === key) {
+            const cand = String(ses.role === 'admin' ? (ses.displayName || '') : (ses.supervisor || ses.displayName || '')).trim();
+            if (cand && cand.toLowerCase() !== 'administrador') return cand;
+        }
+        return '';
+    }
+
+    function obtenerFotoSupervisor(nombreOEmail) {
+        const key = String(nombreOEmail || '').trim().toLowerCase();
+        if (!key || key === 'administrador') return '';
+        const keySinAc = normalizarClaveBusqueda(key);
         const map = obtenerMapaFotosLocal();
         if (map[key]) return normalizarUrlFotoPerfil(map[key]);
+        if (keySinAc && map[keySinAc]) return normalizarUrlFotoPerfil(map[keySinAc]);
+        if (key.includes('@')) {
+            const nomByEmail = resolverNombrePorEmail(key);
+            if (nomByEmail) {
+                const k2 = nomByEmail.toLowerCase();
+                const k2SinAc = normalizarClaveBusqueda(k2);
+                if (map[k2]) return normalizarUrlFotoPerfil(map[k2]);
+                if (k2SinAc && map[k2SinAc]) return normalizarUrlFotoPerfil(map[k2SinAc]);
+            }
+        }
         const ses = getSession();
         if (ses && ses.photoUrl) {
-            const sesNom = String(ses.role === 'admin' ? (ses.displayName || '') : (ses.supervisor || '')).trim().toLowerCase();
-            if (sesNom && sesNom === key) return normalizarUrlFotoPerfil(ses.photoUrl);
+            const sesNom = String(ses.role === 'admin' ? (ses.displayName || '') : (ses.supervisor || ses.displayName || '')).trim().toLowerCase();
+            const sesNomSinAc = normalizarClaveBusqueda(sesNom);
+            const sesEmail = String(ses.email || '').trim().toLowerCase();
+            if ((sesNom && (sesNom === key || (sesNomSinAc && sesNomSinAc === keySinAc))) || (sesEmail && sesEmail === key)) {
+                return normalizarUrlFotoPerfil(ses.photoUrl);
+            }
         }
         return '';
     }
@@ -2635,6 +2688,7 @@ window.SUPERVISION_AUTH = (function () {
         abrirVistaPreviaFotoPerfil,
         cerrarVistaPreviaFotoPerfil,
         obtenerFotoSupervisor,
+        resolverNombrePorEmail,
         sincronizarFotosSupervisoresAdmin,
         renderAvatarSupervisorHtml
     };
