@@ -862,15 +862,39 @@
         return alertas;
     }
 
+    const HEALTH_BAR_HIDDEN_KEY = 'pb_editor_health_hidden_v1';
+
+    function isHealthBarHidden() {
+        try { return localStorage.getItem(HEALTH_BAR_HIDDEN_KEY) === '1'; } catch (e) { return false; }
+    }
+
+    function setHealthBarHidden(hidden) {
+        try {
+            if (hidden) localStorage.setItem(HEALTH_BAR_HIDDEN_KEY, '1');
+            else localStorage.removeItem(HEALTH_BAR_HIDDEN_KEY);
+        } catch (e) {}
+    }
+
     function renderHealthBar() {
         const bar = document.getElementById('editorHealthBar');
+        const btnMostrar = document.getElementById('btnMostrarRevisionAuto');
+        const badgeCount = document.getElementById('badgeRevisionAutoCount');
         if (!bar || !configDraft) return;
         const alertas = auditarSaludConfig(configDraft);
         if (!alertas.length) {
             bar.style.display = 'none';
             bar.innerHTML = '';
+            if (btnMostrar) btnMostrar.style.display = 'none';
             return;
         }
+        if (badgeCount) badgeCount.textContent = String(alertas.length);
+        if (isHealthBarHidden()) {
+            bar.style.display = 'none';
+            bar.innerHTML = '';
+            if (btnMostrar) btnMostrar.style.display = 'inline-flex';
+            return;
+        }
+        if (btnMostrar) btnMostrar.style.display = 'none';
         bar.style.display = 'block';
         bar.className = 'health-bar';
         bar.innerHTML = `
@@ -879,6 +903,10 @@
                     <i class="fas fa-shield-exclamation"></i>
                     <span>Revisión automática: ${alertas.length} detalle${alertas.length === 1 ? '' : 's'} por revisar antes de publicar</span>
                 </div>
+                <button type="button" class="btn-health-hide" data-health-hide="1" title="Ocultar revisión automática">
+                    <i class="fas fa-eye-slash"></i>
+                    <span>Ocultar</span>
+                </button>
             </div>
             <div class="health-list">
                 ${alertas.slice(0, 5).map(a => `
@@ -4383,9 +4411,18 @@
 
         // Escudo verificador anti-errores
         document.getElementById('editorHealthBar')?.addEventListener('click', (e) => {
+            if (e.target.closest('[data-health-hide]')) {
+                setHealthBarHidden(true);
+                renderHealthBar();
+                return;
+            }
             const btn = e.target.closest('[data-health-action]');
             if (!btn) return;
             try { ejecutarAccionSalud(JSON.parse(btn.getAttribute('data-health-action'))); } catch (err) {}
+        });
+        document.getElementById('btnMostrarRevisionAuto')?.addEventListener('click', () => {
+            setHealthBarHidden(false);
+            renderHealthBar();
         });
 
         // Tab 1: Proyectos y Ubicaciones

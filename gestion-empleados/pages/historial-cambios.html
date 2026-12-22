@@ -98,14 +98,14 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
     <script src="../../js/endpoints.js?v=3.6.18" defer></script>
     <script src="../../js/pibrisa-core.js" defer></script>
-    <script src="../js/perfiles.js?v=3.7.1" defer></script>
+    <script src="../js/perfiles.js?v=3.7.3" defer></script>
     <script src="../js/config.js?v=3.7.1" defer></script>
 </head>
 <body>
     <div id="gate-solo-admin" class="text-center py-5" style="display: none;">
         <i class="fas fa-lock fa-3x text-danger mb-3"></i>
-        <h5 class="fw-bold">Acceso exclusivo de Administradores</h5>
-        <p class="text-muted small">El historial global de cambios solo puede ser consultado por administradores.</p>
+        <h5 class="fw-bold">Acceso exclusivo del Administrador Principal</h5>
+        <p class="text-muted small">El historial global de cambios solo puede ser consultado por el administrador principal.</p>
     </div>
 
     <div id="panel-auditoria" style="display: none;">
@@ -227,11 +227,17 @@
             });
         }
 
+        const SUPER_ADMIN_EMAILS_AUDIT = ['jromero@grupomacdel.com', 'jeancarlozelaya@gmail.com'];
+
         function esSesionAdmin() {
             try {
+                if (window.PB_PERFILES && typeof window.PB_PERFILES.esSuperAdmin === 'function') {
+                    return window.PB_PERFILES.esSuperAdmin();
+                }
                 const auth = (window.parent && window.parent.SUPERVISION_AUTH) ? window.parent.SUPERVISION_AUTH : window.SUPERVISION_AUTH;
                 const ses = auth && typeof auth.getSession === 'function' ? auth.getSession() : null;
-                return Boolean(ses && ses.role === 'admin');
+                const email = String((ses && ses.email) || '').trim().toLowerCase();
+                return Boolean(ses && ses.role === 'admin' && SUPER_ADMIN_EMAILS_AUDIT.includes(email));
             } catch (e) {
                 return false;
             }

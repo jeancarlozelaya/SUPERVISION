@@ -26,7 +26,7 @@
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" defer></script>
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="css/editor-supervision.css?v=3.5.9">
+    <link rel="stylesheet" href="css/editor-supervision.css?v=3.7.3">
     <link rel="stylesheet" href="css/supervision-theme.css?v=3.5.9">
     <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
     <script src="js/endpoints.js"></script>
@@ -87,6 +87,9 @@
                     </div>
                     <button type="button" class="btn btn-primary btn-sm fw-bold" id="btnPublicarFirebase">
                         <i class="fas fa-cloud-upload-alt me-1"></i>Publicar cambios
+                    </button>
+                    <button type="button" class="btn btn-outline-warning btn-sm fw-semibold" id="btnMostrarRevisionAuto" style="display:none;" title="Mostrar revisión automática">
+                        <i class="fas fa-shield-exclamation me-1"></i>Revisión (<span id="badgeRevisionAutoCount">0</span>)
                     </button>
                     <button type="button" class="btn btn-outline-secondary btn-sm" id="btnRestaurarProgreso" title="Ver historial en la nube y progreso guardado">
                         <i class="fas fa-clock-rotate-left me-1"></i>Historial <span class="progress-badge" id="badgeProgresoCount" style="display:none;">0</span>
@@ -779,6 +782,6 @@
     </div>
 
     <!-- Script principal del Editor -->
-    <script src="js/editor-supervision.js?v=3.5.9" defer></script>
+    <script src="js/editor-supervision.js?v=3.7.3" defer></script>
 </body>
 </html>

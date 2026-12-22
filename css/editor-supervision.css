@@ -1025,6 +1025,24 @@ html.modo-oscuro .preview-id-box code {
     gap: 8px;
 }
 .health-bar.is-ok .health-title { color: #065f46; }
+.btn-health-hide {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(146, 64, 14, 0.28);
+    background: rgba(255, 255, 255, 0.72);
+    color: #92400e;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.btn-health-hide:hover {
+    background: rgba(254, 243, 199, 0.95);
+    border-color: rgba(146, 64, 14, 0.5);
+}
 .health-list {
     display: flex;
     flex-direction: column;
@@ -1161,6 +1179,15 @@ html.modo-oscuro .health-bar.is-ok {
     border-color: rgba(16, 185, 129, 0.4);
 }
 html.modo-oscuro .health-bar.is-ok .health-title { color: #6ee7b7; }
+html.modo-oscuro .btn-health-hide {
+    background: rgba(15, 23, 42, 0.55);
+    border-color: rgba(252, 211, 77, 0.35);
+    color: #fcd34d;
+}
+html.modo-oscuro .btn-health-hide:hover {
+    background: rgba(217, 119, 6, 0.28);
+    border-color: rgba(252, 211, 77, 0.6);
+}
 html.modo-oscuro .btn-chip-action {
     background: #0f172a;
     border-color: #334155;

@@ -517,6 +517,10 @@
         }
 
         function abrirSubpaginaInline(url, title, icon, $clickedItem = null, hacerScroll = true) {
+            if (String(url || '').includes('historial-cambios.html')) {
+                const esSuper = window.PB_PERFILES && typeof window.PB_PERFILES.esSuperAdmin === 'function' && window.PB_PERFILES.esSuperAdmin();
+                if (!esSuper) return;
+            }
             activeSwalPopup = null;
             activeRemoteReqId = null;
             activeMovedModals.clear();
@@ -777,7 +781,7 @@
             const navEncuestas = document.getElementById('nav-item-encuestas');
             const btnCrearPrimero = document.getElementById('btn-crear-primer-perfil');
             if (adminActions) adminActions.style.display = (esSuperAdmin && !esCH) ? 'flex' : 'none';
-            if (navAudit) navAudit.style.display = esAdmin ? '' : 'none';
+            if (navAudit) navAudit.style.display = esSuperAdmin ? '' : 'none';
             if (navEncuestas) navEncuestas.style.display = (esAdmin || esCH) ? '' : 'none';
             if (btnCrearPrimero) btnCrearPrimero.style.display = (esSuperAdmin && !esCH) ? 'inline-flex' : 'none';
 

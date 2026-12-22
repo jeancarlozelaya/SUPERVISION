@@ -19,12 +19,21 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
         let evaluaciones = [];
         let incidentes = [];
         let solicitudesPermisos = [];
+        let estadoContrasenasPorId = {};
+        let estadoContrasenasCargado = false;
+        let solicitudContrasenasSeq = 0;
+
+        function normalizarIdentidadClave(identidad) {
+            const digits = String(identidad || '').replace(/\D/g, '');
+            if (digits) return digits;
+            return String(identidad || '').trim().toLowerCase();
+        }
 
         $(document).ready(async function() {
             await cargarYRenderizar();
 
             $('#buscador-activos').on('input', filtrarActivos);
-            $('#btn-refrescar-local').on('click', cargarYRenderizar);
+            $('#btn-refrescar-local').on('click', () => cargarYRenderizar(true));
 
             $(document).on('click', '.btn-contacto', function(e) {
                 e.stopPropagation();
@@ -41,7 +50,7 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
             });
             $(document).on('click', '.btn-reset-pwd', function(e) {
                 e.stopPropagation();
-                if (!isAdminMode()) return;
+                if (!isAdminMode() || $(this).prop('disabled')) return;
                 reiniciarContrasenaColaborador($(this).attr('data-identidad'));
             });
             $(document).on('click', '.btn-delete', function(e) {
@@ -94,7 +103,65 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
             }
         }
 
-        async function cargarYRenderizar() {
+        function actualizarBotonesContrasenaEnDOM() {
+            if (!isAdminMode()) return;
+            $('#grid-activos .btn-reset-pwd').each(function() {
+                const $btn = $(this);
+                const clave = normalizarIdentidadClave($btn.attr('data-identidad'));
+                const tienePwd = Boolean(clave && estadoContrasenasPorId[clave] === true);
+                if (tienePwd) {
+                    $btn.removeClass('btn-secondary').addClass('btn-info text-white');
+                    $btn.prop('disabled', false);
+                    $btn.attr('title', 'Tiene acceso activo · Clic para reiniciar contraseña de Gestión y Bienestar');
+                } else {
+                    $btn.removeClass('btn-info text-white').addClass('btn-secondary');
+                    $btn.prop('disabled', true);
+                    $btn.attr('title', estadoContrasenasCargado
+                        ? 'Sin contraseña creada aún en Gestión y Bienestar'
+                        : (navigator.onLine ? 'Verificando acceso de Gestión y Bienestar...' : 'Sin conexión para verificar acceso'));
+                }
+            });
+        }
+
+        async function sincronizarEstadoContrasenas(forzar = false) {
+            if (!isAdminMode()) return;
+            const geFb = window.PB_GE_FB || (window.parent && window.parent !== window ? window.parent.PB_GE_FB : null);
+            const perfilActivo = (window.PB_PERFILES && typeof window.PB_PERFILES.obtenerActivo === 'function')
+                ? window.PB_PERFILES.obtenerActivo()
+                : (typeof obtenerPerfilActivoSeguro === 'function' ? obtenerPerfilActivoSeguro() : null);
+
+            if (!perfilActivo || !perfilActivo.id) return;
+
+            const cacheKey = 'accesos_contrasenas_' + perfilActivo.id;
+            try {
+                const cached = await PB_DB.obtenerCache(cacheKey);
+                if (cached && cached.datos && typeof cached.datos === 'object') {
+                    estadoContrasenasPorId = { ...cached.datos };
+                    estadoContrasenasCargado = true;
+                    actualizarBotonesContrasenaEnDOM();
+                }
+            } catch (e) {}
+
+            if (!navigator.onLine || !geFb || typeof geFb.obtenerEstadoContrasenasBienestarFirestore !== 'function') {
+                return;
+            }
+
+            const seq = ++solicitudContrasenasSeq;
+            try {
+                const res = await geFb.obtenerEstadoContrasenasBienestarFirestore(perfilActivo, colaboradoresActivos, { forzar });
+                if (seq !== solicitudContrasenasSeq) return;
+                if (res && res.cargado && res.porIdentidad && typeof res.porIdentidad === 'object') {
+                    estadoContrasenasPorId = { ...res.porIdentidad };
+                    estadoContrasenasCargado = true;
+                    actualizarBotonesContrasenaEnDOM();
+                    try { await PB_DB.guardarCache(cacheKey, estadoContrasenasPorId); } catch (e) {}
+                }
+            } catch (err) {
+                console.warn('No se pudo consultar el estado de contraseñas:', err && err.message ? err.message : err);
+            }
+        }
+
+        async function cargarYRenderizar(forzarContrasenas = false) {
             datos = await PB_DB.obtenerDatosPrincipales();
             colaboradoresActivos = datos.activos || [];
             colaboradoresEgresos = datos.egresos || [];
@@ -106,6 +173,7 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
 
             mostrarColaboradoresActivos();
             filtrarActivos();
+            sincronizarEstadoContrasenas(forzarContrasenas === true);
         }
 
         function mostrarColaboradoresActivos() {
@@ -129,6 +197,16 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
                 const botonContactoDisabled = tieneContacto ? '' : 'disabled';
                 const botonContactoTitulo = tieneContacto ? 'Ver Contactos' : 'Sin información de contacto';
 
+                const claveId = normalizarIdentidadClave(col.identidad);
+                const tieneContrasena = Boolean(claveId && estadoContrasenasPorId[claveId] === true);
+                const botonPwdClase = tieneContrasena ? 'btn-info text-white' : 'btn-secondary';
+                const botonPwdDisabled = tieneContrasena ? '' : 'disabled';
+                const botonPwdTitulo = tieneContrasena
+                    ? 'Tiene acceso activo · Clic para reiniciar contraseña de Gestión y Bienestar'
+                    : (estadoContrasenasCargado
+                        ? 'Sin contraseña creada aún en Gestión y Bienestar'
+                        : (navigator.onLine ? 'Verificando acceso de Gestión y Bienestar...' : 'Sin conexión para verificar acceso'));
+
                 const fotoHtml = col.fotoUrl
                     ? `<img loading="lazy" decoding="async" src="${col.fotoUrl}" alt="${col.nombre}" style="cursor: pointer;" onerror="this.parentElement.innerHTML = '<i class=\\'fas fa-user-circle\\' style=\\'cursor: pointer;\\'></i>';">`
                     : `<i class="fas fa-user-circle" style="cursor: pointer;"></i>`;
@@ -139,7 +217,7 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
 
                 const botonesAdmin = esAdmin
                     ? `<button class="btn btn-warning btn-sm btn-action btn-edit" data-identidad="${col.identidad}" title="Editar"><i class="fas fa-edit"></i></button>
-                       <button class="btn btn-info btn-sm btn-action btn-reset-pwd text-white" data-identidad="${col.identidad}" title="Reiniciar contraseña de Gestión y Bienestar"><i class="fas fa-key"></i></button>
+                       <button class="btn ${botonPwdClase} btn-sm btn-action btn-reset-pwd" data-identidad="${col.identidad}" title="${botonPwdTitulo}" ${botonPwdDisabled}><i class="fas fa-key"></i></button>
                        <button class="btn btn-danger btn-sm btn-action btn-delete" data-identidad="${col.identidad}" title="Eliminar"><i class="fas fa-trash"></i></button>`
                     : '';
 
@@ -232,6 +310,13 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
             $('#overlay').css('display', 'flex');
             try {
                 await geFb.reiniciarContrasenaBienestarFirestore(perfilActivo, col);
+                const claveCol = normalizarIdentidadClave(col.identidad);
+                if (claveCol) {
+                    estadoContrasenasPorId[claveCol] = false;
+                    estadoContrasenasCargado = true;
+                    actualizarBotonesContrasenaEnDOM();
+                    try { await PB_DB.guardarCache('accesos_contrasenas_' + perfilActivo.id, estadoContrasenasPorId); } catch (e) {}
+                }
                 $('#overlay').hide();
                 Swal.fire({
                     icon: 'success',

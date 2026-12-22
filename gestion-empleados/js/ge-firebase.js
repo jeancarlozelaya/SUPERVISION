@@ -434,6 +434,91 @@
         }
     }
 
+    const _estadoContrasenasCache = new Map();
+    const ESTADO_CONTRASENAS_CACHE_TTL_MS = 45000;
+
+    function invalidarCacheEstadoContrasenas(perfilId) {
+        if (perfilId) _estadoContrasenasCache.delete(normalizarTexto(perfilId));
+        else _estadoContrasenasCache.clear();
+    }
+
+    async function obtenerEstadoContrasenasBienestarFirestore(perfil, colaboradores = [], opciones = {}) {
+        const ctx = await asegurarContextoFirebase();
+        const { db, sdk } = ctx;
+        const perfilId = normalizarTexto(typeof perfil === 'string' ? perfil : (perfil && perfil.id));
+        if (!perfilId) return { porIdentidad: {}, porIdHash: {}, cargado: false };
+
+        const forzar = Boolean(opciones && opciones.forzar);
+        const lista = Array.isArray(colaboradores) ? colaboradores : [];
+        const ahora = Date.now();
+        let porIdHash = null;
+
+        const cached = _estadoContrasenasCache.get(perfilId);
+        if (!forzar && cached && (ahora - cached.ts) < ESTADO_CONTRASENAS_CACHE_TTL_MS) {
+            porIdHash = cached.porIdHash;
+        }
+
+        if (!porIdHash) {
+            porIdHash = {};
+            let consultaExitosa = false;
+            try {
+                const q = sdk.query(
+                    sdk.collection(db, 'ge_bienestar_accesos'),
+                    sdk.where('perfilId', '==', perfilId),
+                    sdk.limit(500)
+                );
+                const snap = await sdk.getDocs(q);
+                (snap && snap.docs ? snap.docs : []).forEach((d) => {
+                    const data = d.data() || {};
+                    const idH = normalizarTexto(data.idHash || '');
+                    const tienePwd = typeof data.passwordHash === 'string' && data.passwordHash.trim() !== '';
+                    if (idH) porIdHash[idH] = tienePwd;
+                });
+                consultaExitosa = true;
+            } catch (errList) {
+                console.warn('Consulta por perfilId en ge_bienestar_accesos falló, usando lectura directa:', errList && errList.message ? errList.message : errList);
+            }
+
+            // Fallback si las reglas de Firestore solo permiten lectura individual (get) por ID de documento
+            if (!consultaExitosa && lista.length > 0) {
+                const infos = [];
+                for (const col of lista) {
+                    const info = await calcularIdentidadAcceso(perfilId, col && col.identidad);
+                    if (info) infos.push(info);
+                }
+                for (let i = 0; i < infos.length; i += 25) {
+                    const slice = infos.slice(i, i + 25);
+                    const snaps = await Promise.all(slice.map(async (info) => {
+                        try {
+                            const s = await sdk.getDoc(sdk.doc(db, 'ge_bienestar_accesos', info.accesoId));
+                            return { info, snap: s };
+                        } catch (e) {
+                            return { info, snap: null };
+                        }
+                    }));
+                    snaps.forEach(({ info, snap }) => {
+                        const data = (snap && snap.exists()) ? (snap.data() || {}) : null;
+                        porIdHash[info.idHash] = Boolean(data && typeof data.passwordHash === 'string' && data.passwordHash.trim() !== '');
+                    });
+                }
+                consultaExitosa = true;
+            }
+
+            if (consultaExitosa) {
+                _estadoContrasenasCache.set(perfilId, { ts: Date.now(), porIdHash });
+            }
+        }
+
+        const porIdentidad = {};
+        for (const col of lista) {
+            const info = await calcularIdentidadAcceso(perfilId, col && col.identidad);
+            if (!info) continue;
+            porIdentidad[info.norm] = Boolean(porIdHash[info.idHash]);
+        }
+
+        return { porIdentidad, porIdHash, cargado: true };
+    }
+
     async function reiniciarContrasenaBienestarFirestore(perfil, colaborador) {
         const ctx = await asegurarContextoFirebase();
         const { db, sdk, fb } = ctx;
@@ -458,6 +543,13 @@
             await sdk.setDoc(sdk.doc(db, 'ge_bienestar_accesos', info.accesoId), docData);
         } catch (err) {
             fb.handleFirestoreError(err, fb.OperationType.WRITE, path);
+        }
+
+        const cached = _estadoContrasenasCache.get(perfilId);
+        if (cached && cached.porIdHash) {
+            cached.porIdHash[info.idHash] = false;
+        } else {
+            invalidarCacheEstadoContrasenas(perfilId);
         }
 
         const etiqueta = perfil.ubicacion ? `${perfil.proyecto} - ${perfil.ubicacion}` : (perfil.proyecto || perfilId);
@@ -825,9 +917,21 @@
         }
     }
 
+    const SUPER_ADMIN_EMAILS_GE = ['jromero@grupomacdel.com', 'jeancarlozelaya@gmail.com'];
+
+    function esSuperAdminGE(user) {
+        const ses = obtenerSesionActual() || {};
+        const rol = normalizarTexto(ses.role || '').toLowerCase();
+        const email = normalizarTexto((user && user.email) || ses.email || '').toLowerCase();
+        return rol === 'admin' && SUPER_ADMIN_EMAILS_GE.includes(email);
+    }
+
     async function obtenerHistorialFirestore(mesesAtras = 4) {
         const ctx = await asegurarContextoFirebase();
-        const { db, sdk, fb } = ctx;
+        const { db, sdk, fb, user } = ctx;
+        if (!esSuperAdminGE(user)) {
+            throw new Error('Solo el administrador principal puede consultar el historial de cambios.');
+        }
 
         const hoy = new Date();
         const mesIds = [];
@@ -880,10 +984,9 @@
 
     async function borrarHistorialFirestore() {
         const ctx = await asegurarContextoFirebase();
-        const { db, sdk, fb } = ctx;
-        const ses = obtenerSesionActual() || {};
-        if (normalizarTexto(ses.role || '').toLowerCase() !== 'admin') {
-            throw new Error('Solo los administradores pueden borrar el historial de cambios.');
+        const { db, sdk, fb, user } = ctx;
+        if (!esSuperAdminGE(user)) {
+            throw new Error('Solo el administrador principal puede borrar el historial de cambios.');
         }
 
         let snap;
@@ -1207,15 +1310,6 @@
         }
 
         return lista;
-    }
-
-    const SUPER_ADMIN_EMAILS_GE = ['jromero@grupomacdel.com', 'jeancarlozelaya@gmail.com'];
-
-    function esSuperAdminGE(user) {
-        const ses = obtenerSesionActual() || {};
-        const rol = normalizarTexto(ses.role || '').toLowerCase();
-        const email = normalizarTexto((user && user.email) || ses.email || '').toLowerCase();
-        return rol === 'admin' && SUPER_ADMIN_EMAILS_GE.includes(email);
     }
 
     async function crearPerfilFirestore(datos, opciones = {}) {
@@ -3574,6 +3668,7 @@
         migrarDatosCCG,
         obtenerVistaPreviaMensajeriaCCG,
         migrarMensajeriaCCG,
+        obtenerEstadoContrasenasBienestarFirestore,
         reiniciarContrasenaBienestarFirestore
     };
 })(window);
