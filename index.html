@@ -17,7 +17,7 @@
     <link rel="apple-touch-icon" href="Imágenes/Icono.png">
     <link rel="manifest" href="manifest.json">
     <script src="js/auth-config.js"></script>
-    <script src="js/pibrisa-core.js"></script>
+    <script src="js/pibrisa-core.js?v=3.7.4"></script>
     <title>Pisos Brillantes · Supervisión</title>
     <link rel="icon" href="Imágenes/Icono.png" type="image/png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -309,6 +309,20 @@
                                 <span class="cuenta-switch-track"></span>
                                 <span class="cuenta-switch-knob"></span>
                             </label>
+                        </div>
+                    </div>
+
+                    <div class="cuenta-section">
+                        <div class="cuenta-section-title">Aplicación</div>
+                        <div class="cuenta-actions-list">
+                            <button type="button" class="cuenta-row-btn" id="btnForzarActualizacionApp" onclick="accionActualizarApp()">
+                                <span class="cuenta-row-icon"><i class="fas fa-arrows-rotate"></i></span>
+                                <span class="cuenta-row-copy">
+                                    <div class="cuenta-row-title">Actualizar aplicación</div>
+                                    <div class="cuenta-row-sub">Descarga la última versión publicada sin cerrar sesión</div>
+                                </span>
+                                <i class="fas fa-chevron-right cuenta-row-chevron"></i>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -768,6 +782,16 @@
         } else if (destino === 'firebase' && esAdmin) {
             cargarConsumoFirebaseModal(false);
         }
+    }
+
+    async function accionActualizarApp() {
+        const btn = document.getElementById('btnForzarActualizacionApp');
+        if (btn) btn.disabled = true;
+        if (window.PibrisaSW && typeof window.PibrisaSW.forzarActualizacion === 'function') {
+            await window.PibrisaSW.forzarActualizacion();
+            return;
+        }
+        window.location.reload();
     }
 
     function abrirModalCuenta(tabInicial = 'cuenta') {

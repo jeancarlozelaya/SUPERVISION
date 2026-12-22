@@ -860,6 +860,37 @@
         }
     }
 
+    async function forzarActualizacionApp() {
+        try {
+            if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+                const keys = await caches.keys();
+                await Promise.all(
+                    keys.map((k) => (k.startsWith('pibrisa-sup-shell-') ? caches.delete(k) : Promise.resolve()))
+                );
+            }
+        } catch {}
+
+        try {
+            if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+                const regs = await navigator.serviceWorker.getRegistrations();
+                await Promise.all(regs.map(async (reg) => {
+                    try { await reg.update(); } catch {}
+                    if (reg.waiting) {
+                        try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch {}
+                    }
+                }));
+            }
+        } catch {}
+
+        try {
+            const url = new URL(global.location.href);
+            url.searchParams.set('_upd', String(Date.now()));
+            global.location.replace(url.toString());
+        } catch {
+            global.location.reload();
+        }
+    }
+
     // =========================================================================
     // 6. AUTOGUARDADO DE BORRADORES LOCALES PARA FORMULARIOS LARGOS
     // =========================================================================
@@ -4490,6 +4521,10 @@
         loadActivos,
         saveLocalActivos: saveEmpleadosCache,
         updateSingleColaborador
+    };
+
+    global.PibrisaSW = {
+        forzarActualizacion: forzarActualizacionApp
     };
 })(window);
 

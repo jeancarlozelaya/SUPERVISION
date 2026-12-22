@@ -2,7 +2,7 @@
 // Service Worker dedicado para el módulo independiente de Supervisión (PIBRISA)
 // Garantiza funcionamiento completo sin conexión para el Menú y Reporte de Supervisión.
 
-const CACHE_SHELL = 'pibrisa-sup-shell-v1.2.0';
+const CACHE_SHELL = 'pibrisa-sup-shell-v1.2.1';
 const CACHE_CDN = 'pibrisa-sup-cdn-v1.1.1';
 const CACHE_API = 'pibrisa-sup-api-v1.1.1';
 
@@ -31,19 +31,14 @@ const CORE_ASSETS = [
     './Imágenes/pwa/icon-512.png',
     './Imágenes/pwa/icon-512-maskable.png',
     './css/supervision-theme.css?v=3.6.13',
-    './css/supervision-theme.css?v=3.6.10',
     './css/menu-supervision.css?v=3.6.13',
     './css/reporte-supervision.css?v=3.6.10',
     './js/auth-config.js',
-    './js/pibrisa-core.js',
+    './js/pibrisa-core.js?v=3.7.4',
     './js/endpoints.js',
     './js/mensajes-motivacionales.js?v=3.6.21',
-    './js/supervision-catalogos.js?v=3.6.13',
     './js/supervision-catalogos.js?v=3.6.15',
-    './js/supervision-firebase.js?v=3.7.1',
     './js/supervision-firebase.js?v=3.7.0',
-    './js/supervision-firebase.js?v=3.6.22',
-    './js/supervision-auth.js?v=3.7.1',
     './js/supervision-auth.js?v=3.6.22',
     './js/supervision-sync.js?v=3.7.0',
     './js/reporte-supervision.js?v=3.7.0'
@@ -103,6 +98,10 @@ function getScopePathPrefix() {
 async function precacheUrl(cache, urlStr, isExternal) {
     try {
         const resolved = isExternal ? urlStr : new URL(urlStr, self.registration.scope).href;
+        if (isExternal) {
+            const yaEnCache = await cache.match(resolved);
+            if (yaEnCache) return;
+        }
         const req = isExternal
             ? new Request(resolved, { mode: 'cors', credentials: 'omit' })
             : new Request(resolved, { cache: 'reload' });
@@ -341,24 +340,26 @@ function fetchRevalidated(request, revalidateHttpCache) {
     });
 }
 
-async function networkFirst(request, cacheName, timeoutMs, revalidateHttpCache = false) {
+async function cleanRedirectedResponse(response) {
+    if (!response || !response.redirected) return response;
+    try {
+        const cloned = response.clone();
+        const body = 'body' in cloned ? cloned.body : await cloned.blob();
+        return new Response(body, {
+            status: cloned.status,
+            statusText: cloned.statusText,
+            headers: cloned.headers
+        });
+    } catch {
+        return response;
+    }
+}
+
+async function networkFirst(request, cacheName, timeoutMs, revalidateHttpCache = false, event = null) {
     const cache = await caches.open(cacheName);
     const cacheKey = cacheName === CACHE_API ? normalizeAppsScriptRequest(request) : request;
 
-    try {
-        let networkPromise = fetchRevalidated(request, revalidateHttpCache);
-        if (timeoutMs) {
-            networkPromise = Promise.race([
-                networkPromise,
-                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), timeoutMs))
-            ]);
-        }
-        const response = await networkPromise;
-        if (response && response.ok) {
-            putAndTrim(cache, cacheKey, response.clone(), cacheName);
-        }
-        return response;
-    } catch {
+    const fallbackFromCache = async () => {
         if (request.mode === 'navigate') {
             return matchNavigationFallback(cache, request);
         }
@@ -369,6 +370,36 @@ async function networkFirst(request, cacheName, timeoutMs, revalidateHttpCache =
         const globalCached = await caches.match(cacheKey, { ignoreSearch: true });
         if (globalCached) return globalCached;
         return new Response('Sin conexión', { status: 503, statusText: 'Service Unavailable' });
+    };
+
+    if (typeof self.navigator !== 'undefined' && self.navigator.onLine === false) {
+        return fallbackFromCache();
+    }
+
+    const rawNetworkPromise = fetchRevalidated(request, revalidateHttpCache).then(async (resp) => {
+        const safeResp = request.mode === 'navigate' ? await cleanRedirectedResponse(resp) : resp;
+        if (safeResp && safeResp.ok) {
+            const writePromise = putAndTrim(cache, cacheKey, safeResp.clone(), cacheName);
+            if (event && typeof event.waitUntil === 'function') {
+                event.waitUntil(writePromise);
+            }
+        }
+        return safeResp;
+    });
+
+    try {
+        let raced = rawNetworkPromise;
+        if (timeoutMs) {
+            raced = Promise.race([
+                rawNetworkPromise,
+                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), timeoutMs))
+            ]);
+        }
+        return await raced;
+    } catch {
+        // Evitar unhandled rejection si la red falla después del timeout
+        rawNetworkPromise.catch(() => {});
+        return fallbackFromCache();
     }
 }
 
@@ -425,14 +456,14 @@ self.addEventListener('fetch', function (event) {
 
     // 1. Navegaciones y HTML locales: Network-first con revalidación ETag (sin esperar caché HTTP de GitHub Pages)
     if (request.mode === 'navigate' || (urlObj.origin === self.location.origin && /\.html?$/i.test(urlObj.pathname))) {
-        event.respondWith(networkFirst(request, CACHE_SHELL, 3500, true));
+        event.respondWith(networkFirst(request, CACHE_SHELL, 7500, true, event));
         return;
     }
 
     // 2. CSS, JS y JSON propios: Network-first con revalidación ETag para ver cambios al instante al publicar
     //    y respaldo instantáneo desde caché cuando no hay conexión.
     if (urlObj.origin === self.location.origin && /\.(css|js|json)$/i.test(urlObj.pathname)) {
-        event.respondWith(networkFirst(request, CACHE_SHELL, 3000, true));
+        event.respondWith(networkFirst(request, CACHE_SHELL, 7500, true, event));
         return;
     }
 
@@ -444,7 +475,7 @@ self.addEventListener('fetch', function (event) {
 
     // 4. Lecturas GET a Google Apps Script: Network-first
     if (isAppsScriptRead(urlObj)) {
-        event.respondWith(networkFirst(request, CACHE_API, 25000));
+        event.respondWith(networkFirst(request, CACHE_API, 25000, false, event));
         return;
     }
 });
