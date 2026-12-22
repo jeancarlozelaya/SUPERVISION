@@ -1387,7 +1387,11 @@ window.SUPERVISION_AUTH = (function () {
                             mostrarPermMsg('Permisos de administradores guardados correctamente.', 'ok');
                         } catch (err) {
                             console.error('Error guardando permisos:', err);
-                            mostrarPermMsg(err?.message || 'No se pudieron guardar los permisos.', 'err');
+                            const rawMsg = String(err?.message || '');
+                            const friendlyMsg = rawMsg.startsWith('{')
+                                ? 'No se pudieron guardar los permisos por restricciones de conexión o permisos en Firestore. Recarga la página e intenta nuevamente.'
+                                : (rawMsg || 'No se pudieron guardar los permisos.');
+                            mostrarPermMsg(friendlyMsg, 'err');
                         } finally {
                             btnSavePerms.disabled = false;
                             btnSavePerms.innerHTML = origHtml;

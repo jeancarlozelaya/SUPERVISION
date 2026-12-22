@@ -5549,6 +5549,17 @@ window.SUPERVISION_FB = (function () {
             if (typeof data.payloadJson === 'string' && data.payloadJson.trim()) {
                 parsed = JSON.parse(data.payloadJson);
             }
+            if (parsed && parsed._adminPermisos && typeof parsed._adminPermisos === 'object') {
+                try {
+                    const ap = parsed._adminPermisos;
+                    const synced = guardarCachePermisosAdmins({
+                        permisos: normalizarMapaPermisosAdmin(ap.permisos || {}),
+                        updatedBy: String(ap.updatedBy || data.updatedBy || ''),
+                        updatedAtMs: Number(ap.updatedAtMs) || _parsearTimestampMs(data.updatedAt) || Date.now()
+                    });
+                    window.dispatchEvent(new CustomEvent('pibrisa:admin-permisos-actualizados', { detail: synced }));
+                } catch (e) {}
+            }
             const meta = {
                 version: Number(data.version) || 1,
                 updatedBy: String(data.updatedBy || ''),
@@ -5602,24 +5613,36 @@ window.SUPERVISION_FB = (function () {
         const normalizada = window.SUPERVISION_CATALOGOS
             ? window.SUPERVISION_CATALOGOS.normalizarConfig(configObj)
             : configObj;
-        const payloadJson = JSON.stringify(normalizada);
+
+        const ref = sdk.doc(db, 'sup_editor', 'catalogos');
+        let nextVersion = 1;
+        let prevAdminPermisos = null;
+        try {
+            const prevSnap = await sdk.getDoc(ref);
+            if (prevSnap.exists()) {
+                const prevData = prevSnap.data() || {};
+                const prevVer = parseInt(prevData.version, 10);
+                if (!isNaN(prevVer) && prevVer >= 1) nextVersion = prevVer + 1;
+                if (typeof prevData.payloadJson === 'string' && prevData.payloadJson.trim()) {
+                    const prevParsed = JSON.parse(prevData.payloadJson);
+                    if (prevParsed && prevParsed._adminPermisos && typeof prevParsed._adminPermisos === 'object') {
+                        prevAdminPermisos = prevParsed._adminPermisos;
+                    }
+                }
+            }
+        } catch (e) {
+            nextVersion = 1;
+        }
+
+        const payloadObjeto = prevAdminPermisos
+            ? { ...normalizada, _adminPermisos: prevAdminPermisos }
+            : normalizada;
+        const payloadJson = JSON.stringify(payloadObjeto);
         if (payloadJson.length < 2) {
             throw new Error('La configuración generada está vacía.');
         }
         if (payloadJson.length > 345000) {
             throw new Error(`La configuración excede el límite permitido (${Math.round(payloadJson.length / 1024)} KB / 340 KB máx.).`);
-        }
-
-        const ref = sdk.doc(db, 'sup_editor', 'catalogos');
-        let nextVersion = 1;
-        try {
-            const prevSnap = await sdk.getDoc(ref);
-            if (prevSnap.exists()) {
-                const prevVer = parseInt(prevSnap.data()?.version, 10);
-                if (!isNaN(prevVer) && prevVer >= 1) nextVersion = prevVer + 1;
-            }
-        } catch (e) {
-            nextVersion = 1;
         }
 
         const rawActor = String(updatedByNombre || auth.currentUser.displayName || auth.currentUser.email || 'Administrador').trim();
@@ -6092,47 +6115,25 @@ window.SUPERVISION_FB = (function () {
             }
             let data = null;
             try {
-                const snap = await sdk.getDoc(sdk.doc(db, 'sup_config', 'admin_permissions'));
-                if (snap.exists()) {
-                    const d = snap.data() || {};
-                    data = {
-                        permisos: normalizarMapaPermisosAdmin(d.permisos || {}),
-                        updatedBy: String(d.updatedBy || ''),
-                        updatedAtMs: _parsearTimestampMs(d.updatedAt) || 0
-                    };
+                const catSnap = await sdk.getDoc(sdk.doc(db, 'sup_editor', 'catalogos'));
+                if (catSnap.exists()) {
+                    const cd = catSnap.data() || {};
+                    if (typeof cd.payloadJson === 'string' && cd.payloadJson.trim()) {
+                        const parsed = JSON.parse(cd.payloadJson);
+                        if (parsed && parsed._adminPermisos && typeof parsed._adminPermisos === 'object') {
+                            const ap = parsed._adminPermisos;
+                            data = {
+                                permisos: normalizarMapaPermisosAdmin(ap.permisos || {}),
+                                updatedBy: String(ap.updatedBy || cd.updatedBy || ''),
+                                updatedAtMs: Number(ap.updatedAtMs) || _parsearTimestampMs(cd.updatedAt) || 0
+                            };
+                        }
+                    }
                 }
-            } catch (errPrimary) {
-                // Fallback a campo adminPermisos en sup_config/gps_policy si las reglas restringen otros docs
-                try {
-                    const gpsSnap = await sdk.getDoc(sdk.doc(db, 'sup_config', 'gps_policy'));
-                    if (gpsSnap.exists()) {
-                        const gd = gpsSnap.data() || {};
-                        if (gd.adminPermisos && typeof gd.adminPermisos === 'object') {
-                            data = {
-                                permisos: normalizarMapaPermisosAdmin(gd.adminPermisos),
-                                updatedBy: String(gd.adminPermisosUpdatedBy || gd.updatedBy || ''),
-                                updatedAtMs: _parsearTimestampMs(gd.adminPermisosUpdatedAt || gd.updatedAt) || 0
-                            };
-                        }
-                    }
-                } catch (e2) {}
+            } catch (errCat) {
+                console.warn('No se pudieron leer permisos desde sup_editor/catalogos:', errCat);
             }
-            if (!data) {
-                // Si aún no existe admin_permissions, revisar si existe fallback en gps_policy
-                try {
-                    const gpsSnap = await sdk.getDoc(sdk.doc(db, 'sup_config', 'gps_policy'));
-                    if (gpsSnap.exists()) {
-                        const gd = gpsSnap.data() || {};
-                        if (gd.adminPermisos && typeof gd.adminPermisos === 'object') {
-                            data = {
-                                permisos: normalizarMapaPermisosAdmin(gd.adminPermisos),
-                                updatedBy: String(gd.adminPermisosUpdatedBy || ''),
-                                updatedAtMs: _parsearTimestampMs(gd.adminPermisosUpdatedAt) || 0
-                            };
-                        }
-                    }
-                } catch (e3) {}
-            }
+
             const res = guardarCachePermisosAdmins(data || { permisos: {}, updatedBy: '', updatedAtMs: 0 });
             try {
                 window.dispatchEvent(new CustomEvent('pibrisa:admin-permisos-actualizados', { detail: res }));
@@ -6153,33 +6154,61 @@ window.SUPERVISION_FB = (function () {
         const permisosLimpios = normalizarMapaPermisosAdmin(mapaPermisos);
         const rawActor = String(updatedByNombre || user.displayName || user.email || 'Jeancarlo Zelaya').trim();
         const updatedBy = (rawActor.length >= 2 ? rawActor : 'Administrador Principal').slice(0, 100);
+        const ahoraMs = Date.now();
 
-        const path = 'sup_config/admin_permissions';
+        const path = 'sup_editor/catalogos';
         try {
-            await sdk.setDoc(sdk.doc(db, 'sup_config', 'admin_permissions'), {
-                permisos: permisosLimpios,
+            const ref = sdk.doc(db, 'sup_editor', 'catalogos');
+            let nextVersion = 1;
+            let payloadBase = null;
+            try {
+                const prevSnap = await sdk.getDoc(ref);
+                if (prevSnap.exists()) {
+                    const prevData = prevSnap.data() || {};
+                    const prevVer = parseInt(prevData.version, 10);
+                    if (!isNaN(prevVer) && prevVer >= 1) nextVersion = prevVer + 1;
+                    if (typeof prevData.payloadJson === 'string' && prevData.payloadJson.trim()) {
+                        payloadBase = JSON.parse(prevData.payloadJson);
+                    }
+                }
+            } catch (eRead) {}
+
+            if (!payloadBase || typeof payloadBase !== 'object') {
+                payloadBase = window.SUPERVISION_CATALOGOS
+                    ? (typeof window.SUPERVISION_CATALOGOS.getConfigActual === 'function'
+                        ? window.SUPERVISION_CATALOGOS.getConfigActual()
+                        : window.SUPERVISION_CATALOGOS.getDefaults())
+                    : { pages: [], questions: {}, proyectos: {}, filtros: {}, subUbicaciones: {}, listasEspecificas: {}, geocercas: {} };
+            }
+
+            const payloadConPermisos = {
+                ...payloadBase,
+                _adminPermisos: {
+                    permisos: permisosLimpios,
+                    updatedBy: updatedBy,
+                    updatedAtMs: ahoraMs
+                }
+            };
+            const payloadJson = JSON.stringify(payloadConPermisos);
+            if (payloadJson.length > 345000) {
+                throw new Error('La configuración supera el tamaño máximo permitido.');
+            }
+
+            await sdk.setDoc(ref, {
+                version: nextVersion,
+                payloadJson: payloadJson,
                 updatedBy: updatedBy,
                 updatedByUid: user.uid,
                 updatedAt: sdk.serverTimestamp()
             });
-        } catch (errPrimary) {
-            // Fallback seguro en sup_config/gps_policy con merge:true
-            try {
-                await sdk.setDoc(sdk.doc(db, 'sup_config', 'gps_policy'), {
-                    adminPermisos: permisosLimpios,
-                    adminPermisosUpdatedBy: updatedBy,
-                    adminPermisosUpdatedByUid: user.uid,
-                    adminPermisosUpdatedAt: sdk.serverTimestamp()
-                }, { merge: true });
-            } catch (errFallback) {
-                handleFirestoreError(errPrimary, OperationType.WRITE, path);
-            }
+        } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, path);
         }
 
         const res = guardarCachePermisosAdmins({
             permisos: permisosLimpios,
             updatedBy: updatedBy,
-            updatedAtMs: Date.now()
+            updatedAtMs: ahoraMs
         });
         try {
             window.dispatchEvent(new CustomEvent('pibrisa:admin-permisos-actualizados', { detail: res }));
