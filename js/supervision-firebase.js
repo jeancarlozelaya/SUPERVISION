@@ -617,6 +617,28 @@ window.SUPERVISION_FB = (function () {
         }
     }
 
+    function esErrorPermisosFirestore(err) {
+        const code = String((err && err.code) || '').toLowerCase();
+        const msg = String((err && err.message) || err || '').toLowerCase();
+        return code === 'permission-denied' || /missing or insufficient permissions|permission-denied/.test(msg);
+    }
+
+    async function ejecutarConReintentoToken(user, fn) {
+        try {
+            return await fn();
+        } catch (err) {
+            if (user && esErrorPermisosFirestore(err)) {
+                try {
+                    if (typeof user.reload === 'function') await user.reload().catch(() => {});
+                    if (typeof user.getIdToken === 'function') await user.getIdToken(true);
+                } catch (e) {}
+                await new Promise((resolve) => setTimeout(resolve, 350));
+                return await fn();
+            }
+            throw err;
+        }
+    }
+
     async function guardarPerfilPrivado(uid, email) {
         if (!uid || !email) return;
         const emailLimpio = truncar(email, 160);
@@ -624,7 +646,6 @@ window.SUPERVISION_FB = (function () {
         try {
             if (sessionStorage.getItem(privCacheKey) === emailLimpio) return;
         } catch (e) {}
-        const path = `sup_usuarios/${uid}/private/info`;
         try {
             const ref = sdk.doc(db, 'sup_usuarios', uid, 'private', 'info');
             const snap = await sdk.getDoc(ref);
@@ -644,112 +665,138 @@ window.SUPERVISION_FB = (function () {
             }
             try { sessionStorage.setItem(privCacheKey, emailLimpio); } catch (e) {}
         } catch (err) {
-            handleFirestoreError(err, OperationType.WRITE, path);
+            console.warn('No se pudo sincronizar perfil privado auxiliar:', err && err.message ? err.message : err);
         }
     }
 
     async function asegurarPerfilAdmin(user) {
-        const path = `sup_usuarios/${user.uid}`;
+        const ref = sdk.doc(db, 'sup_usuarios', user.uid);
+        const emailKey = normalizarEmail(user.email);
+        const esSuper = esEmailSuperAdmin(emailKey);
+        let snap = null;
         try {
-            const ref = sdk.doc(db, 'sup_usuarios', user.uid);
-            const snap = await sdk.getDoc(ref);
-            const emailKey = normalizarEmail(user.email);
-            const esSuper = esEmailSuperAdmin(emailKey);
-            let accesoProp = null;
-            if (!esSuper && esEmailValido(emailKey)) {
+            snap = await ejecutarConReintentoToken(user, () => sdk.getDoc(ref));
+        } catch (errGet) {
+            console.warn('No se pudo leer perfil de administrador en sup_usuarios:', errGet && errGet.message ? errGet.message : errGet);
+        }
+
+        let accesoProp = null;
+        if (!esSuper && esEmailValido(emailKey)) {
+            try {
                 accesoProp = await obtenerAccesoPorEmail(emailKey);
                 if (accesoProp && String(accesoProp.linkedUid || '') !== String(user.uid || '')) {
                     try { await vincularUidEnAcceso(emailKey, user.uid); } catch (e) {}
                 }
-            }
-            const nombre = truncar(
-                ADMIN_NAMES_BY_EMAIL[emailKey] || (accesoProp && accesoProp.nombre) || (snap.exists() && snap.data().nombre) || user.displayName || 'ADMINISTRADOR',
-                100
-            ) || 'ADMINISTRADOR';
-            if (!snap.exists()) {
-                await sdk.setDoc(ref, {
+            } catch (e) {}
+        }
+
+        const existingData = (snap && snap.exists()) ? (snap.data() || {}) : {};
+        const nombre = truncar(
+            ADMIN_NAMES_BY_EMAIL[emailKey] || (accesoProp && accesoProp.nombre) || existingData.nombre || user.displayName || 'ADMINISTRADOR',
+            100
+        ) || 'ADMINISTRADOR';
+
+        try {
+            if (snap && !snap.exists()) {
+                await ejecutarConReintentoToken(user, () => sdk.setDoc(ref, {
                     uid: user.uid,
                     nombre: nombre,
                     role: 'admin',
                     estado: 'Activo',
                     createdAt: sdk.serverTimestamp(),
                     updatedAt: sdk.serverTimestamp()
-                });
-            } else if (snap.data().role !== 'admin' || snap.data().estado !== 'Activo' || (nombre && snap.data().nombre !== nombre)) {
-                await sdk.updateDoc(ref, {
-                    nombre: nombre,
-                    role: 'admin',
-                    estado: 'Activo',
-                    updatedAt: sdk.serverTimestamp()
-                });
+                }));
+            } else if (snap && snap.exists()) {
+                const cambios = {};
+                if (nombre && existingData.nombre !== nombre) cambios.nombre = nombre;
+                if (existingData.role !== 'admin') cambios.role = 'admin';
+                if (existingData.estado !== 'Activo') cambios.estado = 'Activo';
+                if (Object.keys(cambios).length > 0) {
+                    cambios.updatedAt = sdk.serverTimestamp();
+                    try {
+                        await ejecutarConReintentoToken(user, () => sdk.updateDoc(ref, cambios));
+                    } catch (errUpd) {
+                        // Si las reglas bloquean modificar role/estado desde el propio cliente, intentar solo nombre
+                        if (cambios.nombre && (cambios.role || cambios.estado)) {
+                            try {
+                                await sdk.updateDoc(ref, { nombre: cambios.nombre, updatedAt: sdk.serverTimestamp() });
+                            } catch (e2) {}
+                        }
+                    }
+                }
             }
-            const existingData = snap.exists() ? (snap.data() || {}) : {};
-            const photoUrlFinal = truncar(existingData.photoUrl || user.photoURL || '', 500);
-            await guardarPerfilPrivado(user.uid, user.email || BOOTSTRAP_ADMIN_EMAILS[0]);
-            await sembrarSupervisoresBaseSiVacio();
-            if (esSuper) {
-                await asegurarNahunYVictorEnAccesos();
-            }
-            return {
-                uid: user.uid,
-                role: 'admin',
-                isSuperAdmin: esSuper,
-                supervisor: 'ADMINISTRADOR',
-                displayName: nombre,
-                email: user.email || '',
-                photoUrl: photoUrlFinal,
-                token: `fb:${user.uid}`
-            };
-        } catch (err) {
-            handleFirestoreError(err, OperationType.WRITE, path);
+        } catch (errSync) {
+            console.warn('Sincronización de perfil admin omitida por reglas/token:', errSync && errSync.message ? errSync.message : errSync);
         }
+
+        const photoUrlFinal = truncar(existingData.photoUrl || user.photoURL || '', 500);
+        await guardarPerfilPrivado(user.uid, user.email || BOOTSTRAP_ADMIN_EMAILS[0]);
+        await sembrarSupervisoresBaseSiVacio();
+        if (esSuper) {
+            await asegurarNahunYVictorEnAccesos();
+        }
+        return {
+            uid: user.uid,
+            role: 'admin',
+            isSuperAdmin: esSuper,
+            supervisor: 'ADMINISTRADOR',
+            displayName: nombre,
+            email: user.email || '',
+            photoUrl: photoUrlFinal,
+            token: `fb:${user.uid}`
+        };
     }
 
     async function registrarPerfilSupervisor(user, nombreSupervisor, { permitirReactivar = false } = {}) {
         const nombreLimpio = truncar(nombreSupervisor || user.displayName || 'Supervisor', 100);
         if (nombreLimpio.length < 2) throw new Error('Selecciona o escribe un nombre de supervisor válido.');
-        const path = `sup_usuarios/${user.uid}`;
+        const ref = sdk.doc(db, 'sup_usuarios', user.uid);
+        let snap = null;
         try {
-            const ref = sdk.doc(db, 'sup_usuarios', user.uid);
-            const snap = await sdk.getDoc(ref);
-            if (!snap.exists()) {
-                await sdk.setDoc(ref, {
+            snap = await ejecutarConReintentoToken(user, () => sdk.getDoc(ref));
+        } catch (errGet) {
+            console.warn('No se pudo leer perfil de supervisor en sup_usuarios:', errGet && errGet.message ? errGet.message : errGet);
+        }
+
+        const existingData = (snap && snap.exists()) ? (snap.data() || {}) : {};
+        if (snap && snap.exists() && existingData.estado === 'Deshabilitado' && !permitirReactivar) {
+            throw new Error('Tu cuenta de supervisor está deshabilitada. Contacta al administrador.');
+        }
+
+        try {
+            if (snap && !snap.exists()) {
+                await ejecutarConReintentoToken(user, () => sdk.setDoc(ref, {
                     uid: user.uid,
                     nombre: nombreLimpio,
                     role: 'supervisor',
                     estado: 'Activo',
                     createdAt: sdk.serverTimestamp(),
                     updatedAt: sdk.serverTimestamp()
-                });
-            } else {
-                const d = snap.data();
-                if (d.estado === 'Deshabilitado' && !permitirReactivar) {
-                    throw new Error('Tu cuenta de supervisor está deshabilitada. Contacta al administrador.');
-                }
+                }));
+            } else if (snap && snap.exists()) {
                 const cambiosPerfil = {};
-                if (d.nombre !== nombreLimpio) cambiosPerfil.nombre = nombreLimpio;
-                if (d.estado === 'Deshabilitado' && permitirReactivar) cambiosPerfil.estado = 'Activo';
+                if (existingData.nombre !== nombreLimpio) cambiosPerfil.nombre = nombreLimpio;
+                if (existingData.estado === 'Deshabilitado' && permitirReactivar) cambiosPerfil.estado = 'Activo';
                 if (Object.keys(cambiosPerfil).length > 0) {
                     cambiosPerfil.updatedAt = sdk.serverTimestamp();
-                    await sdk.updateDoc(ref, cambiosPerfil);
+                    await ejecutarConReintentoToken(user, () => sdk.updateDoc(ref, cambiosPerfil));
                 }
             }
-            const existingData = snap.exists() ? (snap.data() || {}) : {};
-            const photoUrlFinal = truncar(existingData.photoUrl || user.photoURL || '', 500);
-            await guardarPerfilPrivado(user.uid, user.email || '');
-            return {
-                uid: user.uid,
-                role: 'supervisor',
-                supervisor: nombreLimpio,
-                displayName: nombreLimpio,
-                email: user.email || '',
-                photoUrl: photoUrlFinal,
-                token: `fb:${user.uid}`
-            };
-        } catch (err) {
-            if (err && /deshabilitada/i.test(String(err.message || ''))) throw err;
-            handleFirestoreError(err, OperationType.WRITE, path);
+        } catch (errWrite) {
+            console.warn('Sincronización de perfil supervisor omitida:', errWrite && errWrite.message ? errWrite.message : errWrite);
         }
+
+        const photoUrlFinal = truncar(existingData.photoUrl || user.photoURL || '', 500);
+        await guardarPerfilPrivado(user.uid, user.email || '');
+        return {
+            uid: user.uid,
+            role: 'supervisor',
+            supervisor: nombreLimpio,
+            displayName: nombreLimpio,
+            email: user.email || '',
+            photoUrl: photoUrlFinal,
+            token: `fb:${user.uid}`
+        };
     }
 
     function normalizarEmail(email) {
