@@ -1483,6 +1483,11 @@ html.modo-oscuro .geo-editor-map .leaflet-tile-pane {
     background: #eff6ff;
     border-color: var(--secondary-color);
 }
+.sitio-pag-card.is-partial {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    border-style: dashed;
+}
 .sitio-pag-card input[type="checkbox"] {
     width: 17px;
     height: 17px;
@@ -1555,6 +1560,10 @@ html.modo-oscuro .sitio-pag-banner.is-inherited {
 html.modo-oscuro .sitio-pag-card.is-checked {
     background: rgba(37, 99, 235, 0.22);
     border-color: #3b82f6;
+}
+html.modo-oscuro .sitio-pag-card.is-partial {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: #f59e0b;
 }
 html.modo-oscuro .geo-map-switcher {
     background: rgba(15, 23, 42, 0.92);

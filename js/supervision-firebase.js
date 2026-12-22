@@ -4127,38 +4127,236 @@ window.SUPERVISION_FB = (function () {
 
     async function actualizarHallazgo(hallazgoId, cambios) {
         await ensureInit();
+        const user = await waitForAuthReady();
+        if (!user) {
+            const errSes = new Error('Sesión de Firebase no activa.');
+            errSes.userMessage = 'Tu sesión expiró. Cierra sesión e inicia nuevamente para guardar los cambios del hallazgo.';
+            throw errSes;
+        }
         const path = `sup_hallazgos/${hallazgoId}`;
+        const ref = sdk.doc(db, 'sup_hallazgos', hallazgoId);
+        const esAdmin = await verificarEsAdmin(user).catch(() => false);
+        let supNombreCanon = '';
+
+        const asegurarPerfilSupervisorAntesDeUpdate = async () => {
+            if (esAdmin) return null;
+            try {
+                const acceso = await obtenerAccesoPorEmail(user.email);
+                if (acceso && acceso.nombre) {
+                    supNombreCanon = truncar(acceso.nombre, 100);
+                }
+                const perfilActual = await obtenerPerfilUsuario(user.uid).catch(() => null);
+                if (acceso && acceso.estado === 'Activo') {
+                    if (!perfilActual || perfilActual.estado !== 'Activo' || (acceso.nombre && perfilActual.nombre !== truncar(acceso.nombre, 100))) {
+                        await registrarPerfilSupervisor(user, acceso.nombre || user.displayName || 'Supervisor', { permitirReactivar: true }).catch(() => {});
+                    }
+                    if (String(acceso.linkedUid || '') !== String(user.uid || '')) {
+                        vincularUidEnAcceso(user.email, user.uid).catch(() => {});
+                    }
+                }
+                return { acceso, perfilActual };
+            } catch (e) {
+                return null;
+            }
+        };
+
+        await asegurarPerfilSupervisorAntesDeUpdate();
+
         try {
             const prevCached = await obtenerDocEnCacheLocal('sup_hallazgos', hallazgoId);
-            const targetSup = (prevCached && prevCached.supervisor) || cambios.supervisor || (auth && auth.currentUser ? auth.currentUser.displayName : '');
+            const targetSup = (prevCached && prevCached.supervisor) || cambios.supervisor || supNombreCanon || (auth && auth.currentUser ? auth.currentUser.displayName : '');
+            const estadoFinal = ['Abierto', 'En Proceso', 'Cerrado'].includes(cambios.estado) ? cambios.estado : 'Abierto';
+            const hrsRaw = cambios.horasResolucion;
+            const horasFinal = (hrsRaw !== undefined && hrsRaw !== null && hrsRaw !== '' && Number.isFinite(Number(hrsRaw)))
+                ? Math.max(0, Number(hrsRaw))
+                : null;
+
             const payload = {
-                estado: ['Abierto', 'En Proceso', 'Cerrado'].includes(cambios.estado) ? cambios.estado : 'Abierto',
+                estado: estadoFinal,
                 responsable: truncar(cambios.responsable || '', 120),
                 accionCorrectiva: truncar(cambios.accionCorrectiva || '', 1000),
                 cerradoPor: truncar(cambios.cerradoPor || '', 120),
                 fotoDespuesUrl: truncar(cambios.fotoDespuesUrl || '', 500),
                 fechaCierre: truncar(cambios.fechaCierre || '', 20),
-                horasResolucion: cambios.horasResolucion !== undefined && cambios.horasResolucion !== null && !isNaN(Number(cambios.horasResolucion))
-                    ? Number(cambios.horasResolucion)
-                    : null,
+                horasResolucion: horasFinal,
                 updatedAt: sdk.serverTimestamp()
             };
-            await sdk.updateDoc(sdk.doc(db, 'sup_hallazgos', hallazgoId), payload);
+
+            let updatedPayload = payload;
+            try {
+                await sdk.updateDoc(ref, payload);
+            } catch (errFirst) {
+                const msgFirst = String(errFirst?.message || errFirst?.code || '');
+                const esPermiso = msgFirst.includes('permission-denied') || msgFirst.includes('Missing or insufficient permissions');
+                if (!esPermiso) throw errFirst;
+
+                // Reintento 1: refrescar token JWT y verificar perfil activo de supervisor
+                await refrescarTokenSesion().catch(() => null);
+                await asegurarPerfilSupervisorAntesDeUpdate();
+                let lastErr = errFirst;
+                let okRetry = false;
+                try {
+                    await sdk.updateDoc(ref, payload);
+                    okRetry = true;
+                } catch (errR1) {
+                    lastErr = errR1;
+                }
+
+                // Reintento 2: leer documento en servidor y enviar solo los campos modificados (diff mínimo)
+                let liveData = null;
+                if (!okRetry) {
+                    try {
+                        const snapLive = typeof sdk.getDocFromServer === 'function'
+                            ? await sdk.getDocFromServer(ref).catch(() => sdk.getDoc(ref))
+                            : await sdk.getDoc(ref);
+                        if (snapLive && snapLive.exists()) {
+                            liveData = snapLive.data() || {};
+                        }
+                    } catch (eRead) {}
+
+                    if (liveData) {
+                        const minimal = { updatedAt: sdk.serverTimestamp() };
+                        const camposEditables = ['estado', 'responsable', 'accionCorrectiva', 'cerradoPor', 'fotoDespuesUrl', 'fechaCierre', 'horasResolucion'];
+                        camposEditables.forEach((k) => {
+                            const prevVal = liveData[k] === undefined ? (k === 'horasResolucion' ? null : '') : liveData[k];
+                            if (prevVal !== payload[k]) {
+                                minimal[k] = payload[k];
+                            }
+                        });
+                        if (Object.keys(minimal).length > 1) {
+                            try {
+                                await sdk.updateDoc(ref, minimal);
+                                updatedPayload = { ...payload, ...minimal };
+                                okRetry = true;
+                            } catch (errR2) {
+                                lastErr = errR2;
+                            }
+                        }
+                    }
+                }
+
+                // Reintento 3: si se está cerrando y cerradoPor estaba vacío, intentar completando cerradoPor con el nombre del usuario
+                if (!okRetry && estadoFinal === 'Cerrado' && !payload.cerradoPor) {
+                    const actorCierre = truncar(supNombreCanon || targetSup || user.displayName || user.email || 'Supervisor', 120);
+                    if (actorCierre.length >= 2) {
+                        const payloadConCierre = { ...payload, cerradoPor: actorCierre };
+                        try {
+                            await sdk.updateDoc(ref, payloadConCierre);
+                            updatedPayload = payloadConCierre;
+                            okRetry = true;
+                        } catch (errR3) {
+                            lastErr = errR3;
+                        }
+                    }
+                }
+
+                if (!okRetry) {
+                    const docSupUid = liveData ? String(liveData.supervisorUid || '') : '';
+                    const docSupName = liveData ? String(liveData.supervisor || '') : '';
+                    const uidMismatch = Boolean(docSupUid && docSupUid !== user.uid);
+                    console.warn('Diagnóstico update sup_hallazgos:', JSON.stringify({
+                        hallazgoId,
+                        esAdmin,
+                        myUid: user.uid,
+                        docSupervisorUid: docSupUid || '(desconocido)',
+                        uidMismatch,
+                        docSupervisor: docSupName || '(desconocido)',
+                        supNombreCanon,
+                        estado: payload.estado,
+                        accionLen: payload.accionCorrectiva.length,
+                        fotoDespuesLen: payload.fotoDespuesUrl.length,
+                        horasResolucion: payload.horasResolucion
+                    }));
+
+                    let friendlyMsg = 'No tienes permisos para actualizar este hallazgo en este momento. Intenta cerrar sesión y volver a entrar, o solicita al administrador revisar tu acceso.';
+                    if (!esAdmin && uidMismatch) {
+                        friendlyMsg = 'Este hallazgo fue registrado bajo un identificador anterior o por otro usuario, por lo que tu cuenta actual no puede cerrarlo directamente. Pide al administrador que abra Seguimiento de Hallazgos para sincronizarlo o que lo actualice por ti.';
+                    } else if (estadoFinal === 'Cerrado' && (payload.fotoDespuesUrl.length < 10 || payload.accionCorrectiva.length < 2)) {
+                        friendlyMsg = 'Para cerrar el hallazgo debes adjuntar la fotografía de evidencia DESPUÉS y escribir una descripción de al menos 2 caracteres.';
+                    }
+                    try {
+                        handleFirestoreError(lastErr, OperationType.UPDATE, path);
+                    } catch (wrappedErr) {
+                        wrappedErr.userMessage = friendlyMsg;
+                        throw wrappedErr;
+                    }
+                }
+            }
+
             await parchearCamposCache('sup_hallazgos', hallazgoId, {
-                estado: payload.estado,
-                responsable: payload.responsable,
-                accionCorrectiva: payload.accionCorrectiva,
-                cerradoPor: payload.cerradoPor,
-                fotoDespuesUrl: payload.fotoDespuesUrl,
-                fechaCierre: payload.fechaCierre,
-                horasResolucion: payload.horasResolucion
+                estado: updatedPayload.estado,
+                responsable: updatedPayload.responsable,
+                accionCorrectiva: updatedPayload.accionCorrectiva,
+                cerradoPor: updatedPayload.cerradoPor,
+                fotoDespuesUrl: updatedPayload.fotoDespuesUrl,
+                fechaCierre: updatedPayload.fechaCierre,
+                horasResolucion: updatedPayload.horasResolucion
             });
             if (targetSup) {
                 await notificarCambiosSupervisor([{ supervisor: targetSup, col: 'sup_hallazgos', docId: hallazgoId, eliminado: false }]);
             }
-            return payload;
+            return updatedPayload;
         } catch (err) {
+            if (err && err.userMessage) throw err;
             handleFirestoreError(err, OperationType.UPDATE, path);
+        }
+    }
+
+    let _uidRepairHallazgosDone = false;
+    async function repararSupervisorUidsHallazgosAdmin(hallazgosLista = []) {
+        if (_uidRepairHallazgosDone || !Array.isArray(hallazgosLista) || !hallazgosLista.length) return 0;
+        await ensureInit();
+        const user = await waitForAuthReady();
+        if (!user) return 0;
+        const esAdmin = await verificarEsAdmin(user).catch(() => false);
+        if (!esAdmin) return 0;
+        _uidRepairHallazgosDone = true;
+
+        try {
+            const accSnap = await sdk.getDocs(sdk.query(sdk.collection(db, 'sup_accesos'), sdk.limit(200)));
+            const normCmp = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+            const uidPorNombre = new Map();
+            accSnap.forEach((d) => {
+                const data = d.data() || {};
+                const luid = String(data.linkedUid || '').trim();
+                const nom = normCmp(data.nombre);
+                if (nom && luid && !luid.startsWith('sup_') && data.estado !== 'Deshabilitado') {
+                    uidPorNombre.set(nom, luid);
+                }
+            });
+            if (!uidPorNombre.size) return 0;
+
+            const candidatos = [];
+            for (const h of hallazgosLista) {
+                if (!h || h.eliminado === true || h.estado === 'Cerrado') continue;
+                const hid = h.id || h.idHallazgo;
+                if (!hid) continue;
+                const targetUid = uidPorNombre.get(normCmp(h.supervisor));
+                const currentUid = String(h.supervisorUid || '').trim();
+                if (targetUid && currentUid !== targetUid) {
+                    candidatos.push({ id: hid, supervisor: h.supervisor, targetUid });
+                    if (candidatos.length >= 25) break;
+                }
+            }
+            if (!candidatos.length) return 0;
+
+            let reparados = 0;
+            for (const item of candidatos) {
+                try {
+                    await sdk.updateDoc(sdk.doc(db, 'sup_hallazgos', item.id), {
+                        supervisorUid: item.targetUid,
+                        updatedAt: sdk.serverTimestamp()
+                    });
+                    await parchearCamposCache('sup_hallazgos', item.id, { supervisorUid: item.targetUid });
+                    reparados++;
+                } catch (ePatch) {
+                    // Si las reglas no permiten editar supervisorUid, detener sin generar ruido
+                    break;
+                }
+            }
+            return reparados;
+        } catch (err) {
+            return 0;
         }
     }
 
@@ -5733,6 +5931,7 @@ window.SUPERVISION_FB = (function () {
                 window.SUPERVISION_CATALOGOS.aplicarConfigRemota(normalizada, meta);
             }
             _configSyncDone = true;
+            try { localStorage.setItem(EDITOR_SYNC_TS_KEY, String(Date.now())); } catch (e) {}
             return {
                 version: nextVersion,
                 versionDocId: versionDocId,
@@ -5848,7 +6047,7 @@ window.SUPERVISION_FB = (function () {
     }
 
     const EDITOR_SYNC_TS_KEY = 'pibrisa_sup_editor_sync_ts_v1';
-    const EDITOR_SYNC_TTL_MS = 10 * 60 * 1000;
+    const EDITOR_SYNC_TTL_MS = 30 * 1000;
 
     async function sincronizarConfigCatalogos(forzar = false) {
         try {
@@ -7441,6 +7640,7 @@ window.SUPERVISION_FB = (function () {
         actualizarUrlReporte,
         actualizarFotosHallazgosDesdeDrive,
         actualizarHallazgo,
+        repararSupervisorUidsHallazgosAdmin,
         eliminarHallazgoAdmin,
         moverHallazgoAPapelera,
         moverHallazgosAPapeleraLote,

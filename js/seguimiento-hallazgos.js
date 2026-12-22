@@ -619,6 +619,9 @@ async function cargarHallazgosProyecto(mostrarToast = false) {
             if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.setPageSnapshotCache === 'function') {
                 window.SUPERVISION_AUTH.setPageSnapshotCache(snapKey, datosHallazgos);
             }
+            if (sesionSupervision && sesionSupervision.role === 'admin' && window.SUPERVISION_FB && typeof window.SUPERVISION_FB.repararSupervisorUidsHallazgosAdmin === 'function') {
+                window.SUPERVISION_FB.repararSupervisorUidsHallazgosAdmin(datosHallazgos).catch(() => {});
+            }
             const proysSet = new Set(proyectosDisponibles);
             let cambioProys = false;
             datosHallazgos.forEach(h => {
@@ -1046,8 +1049,8 @@ async function guardarAtencionHallazgo() {
         Swal.fire('Fotografía obligatoria', 'Debes adjuntar la fotografía de evidencia DESPUÉS para poder cerrar este hallazgo.', 'warning');
         return;
     }
-    if (estado === 'Cerrado' && !accionCorrectiva) {
-        Swal.fire('Detalle requerido', 'Describe brevemente qué se corrigió para poder cerrar este hallazgo.', 'warning');
+    if (estado === 'Cerrado' && accionCorrectiva.length < 2) {
+        Swal.fire('Detalle requerido', 'Describe brevemente qué se corrigió (mínimo 2 caracteres) para poder cerrar este hallazgo.', 'warning');
         return;
     }
 
@@ -1078,9 +1081,17 @@ async function guardarAtencionHallazgo() {
                 fotoDespuesUrlFinal = respFoto.data.url;
             }
 
+            if (estado === 'Cerrado' && String(fotoDespuesUrlFinal || '').trim().length < 10) {
+                hideLoading();
+                document.getElementById('evidenciaDespuesBloque')?.classList.add('evidencia-faltante');
+                Swal.fire('Fotografía inválida', 'La fotografía de evidencia DESPUÉS no se cargó correctamente. Vuelve a adjuntarla e intenta de nuevo.', 'warning');
+                return;
+            }
+
             // Calcular fecha de cierre y tiempo de resolución en horas si se cierra
             let fechaCierre = hallazgoEditando.fechaCierre || '';
-            let horasResolucion = hallazgoEditando.horasResolucion !== undefined ? hallazgoEditando.horasResolucion : null;
+            const hrsPrev = hallazgoEditando.horasResolucion;
+            let horasResolucion = (hrsPrev !== undefined && hrsPrev !== null && hrsPrev !== '' && Number.isFinite(Number(hrsPrev))) ? Number(hrsPrev) : null;
             if (estado === 'Cerrado') {
                 const ahora = new Date();
                 fechaCierre = `${String(ahora.getDate()).padStart(2, '0')}/${String(ahora.getMonth() + 1).padStart(2, '0')}/${ahora.getFullYear()}`;
@@ -1104,6 +1115,7 @@ async function guardarAtencionHallazgo() {
 
             await window.SUPERVISION_FB.actualizarHallazgo(idHallazgo, {
                 estado,
+                supervisor: hallazgoEditando.supervisor || (sesionSupervision && sesionSupervision.supervisor) || '',
                 responsable: hallazgoEditando.responsable || '',
                 accionCorrectiva,
                 cerradoPor: '',
@@ -1127,7 +1139,7 @@ async function guardarAtencionHallazgo() {
                 };
             }
             if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.setPageSnapshotCache === 'function') {
-                window.SUPERVISION_AUTH.setPageSnapshotCache(`hal_u_${sesionSupervision.uid || 'anon'}`, datosHallazgos);
+                window.SUPERVISION_AUTH.setPageSnapshotCache(`hal_u2_${sesionSupervision.uid || 'anon'}`, datosHallazgos);
             }
             const visiblesPost = getHallazgosScopeProyecto();
             actualizarKPIs(calcularResumenHallazgosLocal(visiblesPost));
@@ -1201,7 +1213,12 @@ async function guardarAtencionHallazgo() {
     } catch (e) {
         hideLoading();
         console.error(e);
-        Swal.fire('Error', e.message || 'Error de conexión al guardar la actualización.', 'error');
+        const rawMsg = String((e && (e.userMessage || e.message)) || '');
+        const esErrorTecnicoPermiso = !e?.userMessage && (rawMsg.includes('Missing or insufficient permissions') || rawMsg.includes('permission-denied') || rawMsg.trim().startsWith('{'));
+        const mensajeMostrar = esErrorTecnicoPermiso
+            ? 'No tienes permisos para actualizar este hallazgo en este momento. Intenta cerrar sesión y volver a entrar, o solicita al administrador que revise el hallazgo.'
+            : (rawMsg || 'Error de conexión al guardar la actualización.');
+        Swal.fire('No se pudo guardar', mensajeMostrar, 'error');
     }
 }
 

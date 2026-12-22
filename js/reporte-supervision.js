@@ -791,7 +791,11 @@ window.addEventListener('pibrisa:catalogo-actualizado', () => {
     inicializarProyectosUbicaciones();
     const enPagina1 = $('.pagina.active').attr('id') === 'pagina-1';
     if (enPagina1) {
-        paginasDisponibles = [...PAGES_CONFIG];
+        const p = $selectProyecto.val();
+        const u = $selectUbicacion ? $selectUbicacion.val() : '';
+        const s = $selectSubUbicacion ? ($selectSubUbicacion.val() || null) : null;
+        if (p) filtrarPaginasDisponibles(p, u, s);
+        else paginasDisponibles = [...PAGES_CONFIG];
         window.paginasYaGeneradas = false;
     }
 });
@@ -2308,10 +2312,17 @@ document.addEventListener('DOMContentLoaded', async function() {
             }).catch(() => {});
         }
         sincronizarPoliticaGpsSilenciosa(typeof navigator === 'undefined' || navigator.onLine !== false).catch(() => {});
+        // Sincronizar inmediatamente cambios publicados en el Editor de Configuración al abrir el reporte
+        if ((typeof navigator === 'undefined' || navigator.onLine !== false) && window.SUPERVISION_FB && typeof window.SUPERVISION_FB.sincronizarConfigCatalogos === 'function') {
+            window.SUPERVISION_FB.sincronizarConfigCatalogos(true).catch(() => {});
+        }
         // Al recuperar internet mientras el reporte está abierto, reactivar sesión de Firebase y disparar sincronización en segundo plano
         window.addEventListener('online', () => {
             if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.ensureFirebaseSession === 'function') {
                 window.SUPERVISION_AUTH.ensureFirebaseSession().catch(() => {});
+            }
+            if (window.SUPERVISION_FB && typeof window.SUPERVISION_FB.sincronizarConfigCatalogos === 'function') {
+                window.SUPERVISION_FB.sincronizarConfigCatalogos(true).catch(() => {});
             }
             sincronizarPoliticaGpsSilenciosa(false).catch(() => {});
             if (window.SUPERVISION_SYNC && typeof window.SUPERVISION_SYNC.programarSincronizacion === 'function') {
@@ -2347,11 +2358,15 @@ document.addEventListener('DOMContentLoaded', async function() {
         const proyecto = $selectProyecto.val();
         const ubicacion = $selectUbicacion.val();
         const subUbicacion = $selectSubUbicacion.val() || null;
-        const huboCambios = window.lastProyectoSeleccionado !== proyecto || window.lastUbicacionSeleccionada !== ubicacion || window.lastSubUbicacionSeleccionada !== subUbicacion;
+        const prevIdsFirma = paginasDisponibles.map(p => p.id).join('|');
+        let huboCambios = window.lastProyectoSeleccionado !== proyecto || window.lastUbicacionSeleccionada !== ubicacion || window.lastSubUbicacionSeleccionada !== subUbicacion;
         window.lastProyectoSeleccionado = proyecto;
         window.lastUbicacionSeleccionada = ubicacion;
         window.lastSubUbicacionSeleccionada = subUbicacion;
         filtrarPaginasDisponibles(proyecto, ubicacion, subUbicacion);
+        if (paginasDisponibles.map(p => p.id).join('|') !== prevIdsFirma) {
+            huboCambios = true;
+        }
         const $btnPag1 = $(this);
         const origHtmlPag1 = $btnPag1.html();
         $btnPag1.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-2"></i> Verificando...');
@@ -2798,9 +2813,27 @@ async function loadSession() {
         window.lastSubUbicacionSeleccionada = data.subUbicacion || null;
         window.paginasYaGeneradas = true;
         window.isReconstruyendoPaginas = false;
-        if (data.proyecto) filtrarPaginasDisponibles(data.proyecto, data.ubicacion || '', data.subUbicacion || null);
-        else paginasDisponibles = [...PAGES_CONFIG];
-        if (data.paginasDisponibles) paginasDisponibles = PAGES_CONFIG.filter(p => data.paginasDisponibles.includes(p.id));
+        if (data.proyecto) {
+            filtrarPaginasDisponibles(data.proyecto, data.ubicacion || '', data.subUbicacion || null);
+            // Mantener páginas nuevas del catálogo publicado y conservar también cualquier página previa con datos ya guardados
+            if (Array.isArray(data.paginasDisponibles) && data.paginasDisponibles.length) {
+                const actualesSet = new Set(paginasDisponibles.map(p => p.id));
+                const extrasConDatos = PAGES_CONFIG.filter(p => {
+                    if (actualesSet.has(p.id) || !data.paginasDisponibles.includes(p.id) || !p.areaKey) return false;
+                    const tieneToggle = data.toggles && data.toggles[`calificar-${p.areaKey}`] === 'si';
+                    const tieneMult = data.multipleData && Array.isArray(data.multipleData[p.areaKey]) && data.multipleData[p.areaKey].length > 0;
+                    return Boolean(tieneToggle || tieneMult);
+                });
+                if (extrasConDatos.length) {
+                    const permitidos = new Set([...actualesSet, ...extrasConDatos.map(p => p.id)]);
+                    paginasDisponibles = PAGES_CONFIG.filter(p => permitidos.has(p.id));
+                }
+            }
+        } else if (Array.isArray(data.paginasDisponibles) && data.paginasDisponibles.length) {
+            paginasDisponibles = PAGES_CONFIG.filter(p => data.paginasDisponibles.includes(p.id));
+        } else {
+            paginasDisponibles = [...PAGES_CONFIG];
+        }
         await generateAllPages();
         if (data.toggles) {
             for (const name in data.toggles) {

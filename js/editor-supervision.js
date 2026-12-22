@@ -2553,6 +2553,41 @@
         return { proy, ubi, sub, alcance, esDestinoFinal: true, faltante: '', esTodasUbis: false, esTodasSubs: false };
     }
 
+    function obtenerDestinosHijosSitio(proy, ubi, esTodasUbis, esTodasSubs) {
+        if (!proy) return [];
+        if (esTodasUbis) {
+            const ubis = Array.isArray(configDraft.proyectos[proy]) ? configDraft.proyectos[proy] : [];
+            const hojas = [];
+            ubis.forEach(u => {
+                const subs = getSubUbicacionesDe(proy, u);
+                if (subs.length > 0) {
+                    subs.forEach(s => hojas.push({ ubi: u, sub: s }));
+                } else {
+                    hojas.push({ ubi: u, sub: '' });
+                }
+            });
+            return hojas;
+        }
+        if (esTodasSubs && ubi) {
+            return getSubUbicacionesDe(proy, ubi).map(s => ({ ubi, sub: s }));
+        }
+        return [];
+    }
+
+    function tieneReglasHijasEnAlcance(proy, ubi, esTodasUbis, esTodasSubs) {
+        const reglas = getReglasFiltroProyecto(proy);
+        if (esTodasUbis) {
+            return reglas.some(r => Array.isArray(r.ubicaciones) && r.ubicaciones.length > 0);
+        }
+        if (esTodasSubs && ubi) {
+            return reglas.some(r =>
+                Array.isArray(r.ubicaciones) && r.ubicaciones.includes(ubi) &&
+                Array.isArray(r.subUbicaciones) && r.subUbicaciones.length > 0
+            );
+        }
+        return false;
+    }
+
     function renderChecklistPaginasSitio() {
         const cont = document.getElementById('sitioPaginasChecklist');
         const banner = document.getElementById('sitioPagBanner');
@@ -2595,6 +2630,85 @@
         const reglas = getReglasFiltroProyecto(proy);
         const exactIdx = buscarReglaExactaFiltro(proy, alcance, ubi, sub);
         const esPersonalizado = exactIdx >= 0;
+        const destinoLabel = sub
+            ? `${proy} · ${ubi} · ${sub}`
+            : (ubi
+                ? (esTodasSubs ? `${proy} · ${ubi} (Todas las sub-ubicaciones)` : `${proy} · ${ubi}`)
+                : (esTodasUbis ? `${proy} (Todas las ubicaciones)` : proy));
+
+        const hijos = (esTodasUbis || esTodasSubs) ? obtenerDestinosHijosSitio(proy, ubi, esTodasUbis, esTodasSubs) : [];
+        const tieneHijas = (esTodasUbis || esTodasSubs) && hijos.length > 0 && tieneReglasHijasEnAlcance(proy, ubi, esTodasUbis, esTodasSubs);
+        const q = String(document.getElementById('buscarPaginaSitioInput')?.value || '').trim().toLowerCase();
+
+        if (tieneHijas) {
+            const totalHijos = hijos.length;
+            const conteoPorPagina = new Map();
+            pags.forEach(p => conteoPorPagina.set(p.id, 0));
+
+            hijos.forEach(h => {
+                const sim = resolverReglaFiltroSimulador(proy, h.ubi, h.sub);
+                const ids = (sim && Array.isArray(sim.paginas))
+                    ? sim.paginas.filter(p => p.id !== 'pagina-1' && p.id !== 'pagina-final').map(p => p.id)
+                    : pags.map(p => p.id);
+                const setH = new Set(ids);
+                setH.forEach(pid => {
+                    if (conteoPorPagina.has(pid)) {
+                        conteoPorPagina.set(pid, conteoPorPagina.get(pid) + 1);
+                    }
+                });
+            });
+
+            let enTodasCount = 0;
+            let parcialesCount = 0;
+            pags.forEach(p => {
+                const c = conteoPorPagina.get(p.id) || 0;
+                if (c === totalHijos) enTodasCount++;
+                else if (c > 0) parcialesCount++;
+            });
+
+            if (banner) {
+                banner.classList.remove('is-inherited');
+                banner.classList.add('is-custom');
+            }
+            if (bannerTxt) {
+                const etiquetaTipo = esTodasSubs ? 'sub-ubicaciones' : 'ubicaciones';
+                bannerTxt.innerHTML = `<strong>${escapeHtml(destinoLabel)}:</strong> existen reglas individuales. Al marcar o desmarcar una página aquí, se agrega o quita en <strong>las ${totalHijos} ${etiquetaTipo}</strong> sin borrar las páginas propias de cada sitio.`;
+            }
+            if (btnQuitar) {
+                btnQuitar.style.display = 'inline-flex';
+            }
+            if (lblCount) {
+                lblCount.textContent = parcialesCount > 0
+                    ? `${enTodasCount} en todas · ${parcialesCount} parcial${parcialesCount === 1 ? '' : 'es'}`
+                    : `${enTodasCount} de ${pags.length} en todas`;
+            }
+
+            cont.innerHTML = pags.map(p => {
+                const count = conteoPorPagina.get(p.id) || 0;
+                const isAll = count === totalHijos;
+                const isPartial = count > 0 && count < totalHijos;
+                const qCount = p.areaKey && Array.isArray(configDraft.questions?.[p.areaKey]) ? configDraft.questions[p.areaKey].length : 0;
+                const visible = !q || String(p.titulo || '').toLowerCase().includes(q);
+                const cardCls = isAll ? 'is-checked' : (isPartial ? 'is-partial' : '');
+                const metaExtra = isPartial
+                    ? ` · <strong style="color:#b45309;">En ${count} de ${totalHijos}</strong>`
+                    : (isAll ? ` · En todas (${totalHijos})` : '');
+                return `
+                    <label class="sitio-pag-card ${cardCls}" style="${visible ? '' : 'display:none;'}">
+                        <input type="checkbox" class="chk-sitio-pag-inline" value="${escapeHtml(p.id)}" ${isAll ? 'checked' : ''} ${isPartial ? 'data-indeterminate="1"' : ''}>
+                        <div class="sitio-pag-card-body">
+                            <div class="sitio-pag-card-title">${escapeHtml(p.titulo)}</div>
+                            <div class="sitio-pag-card-meta">${qCount} pregunta${qCount === 1 ? '' : 's'}${metaExtra}</div>
+                        </div>
+                    </label>
+                `;
+            }).join('');
+
+            cont.querySelectorAll('.chk-sitio-pag-inline[data-indeterminate="1"]').forEach(chk => {
+                chk.indeterminate = true;
+            });
+            return;
+        }
 
         let activasSet;
         if (esPersonalizado && Array.isArray(reglas[exactIdx]?.paginas)) {
@@ -2607,11 +2721,6 @@
             activasSet = new Set(heredadas);
         }
 
-        const destinoLabel = sub
-            ? `${proy} · ${ubi} · ${sub}`
-            : (ubi
-                ? (esTodasSubs ? `${proy} · ${ubi} (Todas las sub-ubicaciones)` : `${proy} · ${ubi}`)
-                : (esTodasUbis ? `${proy} (Todas las ubicaciones)` : proy));
         if (banner) {
             banner.classList.remove('is-custom', 'is-inherited');
             banner.classList.add(esPersonalizado ? 'is-custom' : 'is-inherited');
@@ -2632,7 +2741,6 @@
             lblCount.textContent = `${activasSet.size} de ${pags.length} activas`;
         }
 
-        const q = String(document.getElementById('buscarPaginaSitioInput')?.value || '').trim().toLowerCase();
         cont.innerHTML = pags.map(p => {
             const checked = activasSet.has(p.id);
             const qCount = p.areaKey && Array.isArray(configDraft.questions?.[p.areaKey]) ? configDraft.questions[p.areaKey].length : 0;
@@ -2649,11 +2757,179 @@
         }).join('');
     }
 
+    function ordenarPaginasPorCatalogo(ids) {
+        const set = new Set(Array.isArray(ids) ? ids.filter(Boolean) : []);
+        const ordenadas = getPaginasConfigurables().filter(p => set.has(p.id)).map(p => p.id);
+        set.forEach(id => {
+            if (!ordenadas.includes(id)) ordenadas.push(id);
+        });
+        return ordenadas;
+    }
+
+    function separarReglaMultiUbicacion(proy, ubi, soloSinSub = true) {
+        if (!proy || !ubi || !Array.isArray(configDraft.filtros[proy])) return;
+        const nuevas = [];
+        configDraft.filtros[proy].forEach(r => {
+            const tieneS = Array.isArray(r.subUbicaciones) && r.subUbicaciones.length > 0;
+            if (
+                Array.isArray(r.ubicaciones) && r.ubicaciones.length > 1 &&
+                r.ubicaciones.includes(ubi) &&
+                (!soloSinSub || !tieneS)
+            ) {
+                const restantes = r.ubicaciones.filter(u => u !== ubi);
+                if (restantes.length) nuevas.push({ ...r, ubicaciones: restantes });
+                nuevas.push({ ...r, ubicaciones: [ubi], paginas: Array.isArray(r.paginas) ? [...r.paginas] : [] });
+            } else {
+                nuevas.push(r);
+            }
+        });
+        configDraft.filtros[proy] = nuevas;
+    }
+
+    function togglePaginaSitioInline(pageId, activar) {
+        if (!pageId) return;
+        const { proy, ubi, esDestinoFinal, esTodasUbis, esTodasSubs } = obtenerDestinoSitioPag();
+        if (!proy || !esDestinoFinal) return;
+
+        const tieneHijas = (esTodasUbis || esTodasSubs) && tieneReglasHijasEnAlcance(proy, ubi, esTodasUbis, esTodasSubs);
+        if (!tieneHijas) {
+            const marcadas = Array.from(document.querySelectorAll('.chk-sitio-pag-inline:checked')).map(el => el.value);
+            guardarPaginasSitioInline(marcadas);
+            return;
+        }
+
+        if (!Array.isArray(configDraft.filtros[proy])) {
+            configDraft.filtros[proy] = getReglasFiltroProyecto(proy);
+        }
+
+        const actualizarListaPaginas = (listaActual) => {
+            const base = Array.isArray(listaActual) ? [...listaActual] : [];
+            if (activar) {
+                if (!base.includes(pageId)) base.push(pageId);
+                return ordenarPaginasPorCatalogo(base);
+            }
+            return base.filter(id => id !== pageId);
+        };
+
+        const todasIds = getPaginasConfigurables().map(p => p.id);
+
+        if (esTodasUbis) {
+            // Asegurar que la regla base de proyecto también refleje el cambio para ubicaciones sin regla individual
+            const proyRuleIdx = buscarReglaExactaFiltro(proy, 'proyecto', '', '');
+            if (proyRuleIdx >= 0) {
+                configDraft.filtros[proy][proyRuleIdx].paginas = actualizarListaPaginas(configDraft.filtros[proy][proyRuleIdx].paginas);
+            } else {
+                // Solo crear regla base de proyecto si hay algún sitio sin regla individual
+                const hojas = obtenerDestinosHijosSitio(proy, '', true, false);
+                const algunaHeredaProyecto = hojas.some(h => {
+                    const sim = resolverReglaFiltroSimulador(proy, h.ubi, h.sub);
+                    return !sim || !sim.regla || (!Array.isArray(sim.regla.ubicaciones) || !sim.regla.ubicaciones.length);
+                });
+                if (algunaHeredaProyecto) {
+                    configDraft.filtros[proy].push({
+                        nombre: '',
+                        ubicaciones: null,
+                        subUbicaciones: null,
+                        paginas: actualizarListaPaginas(todasIds)
+                    });
+                }
+            }
+
+            // Propagar el cambio a todas las reglas individuales de ubicación y sub-ubicación del proyecto
+            configDraft.filtros[proy] = configDraft.filtros[proy].map(r => {
+                if (Array.isArray(r.ubicaciones) && r.ubicaciones.length > 0) {
+                    return { ...r, paginas: actualizarListaPaginas(r.paginas) };
+                }
+                return r;
+            });
+        } else if (esTodasSubs && ubi) {
+            // Separar primero si alguna regla agrupa varias ubicaciones incluyendo esta
+            separarReglaMultiUbicacion(proy, ubi, false);
+
+            const ubiRuleIdx = buscarReglaExactaFiltro(proy, 'ubicacion', ubi, '');
+            if (ubiRuleIdx >= 0) {
+                configDraft.filtros[proy][ubiRuleIdx].paginas = actualizarListaPaginas(configDraft.filtros[proy][ubiRuleIdx].paginas);
+            } else {
+                const hojas = obtenerDestinosHijosSitio(proy, ubi, false, true);
+                const algunaHeredaUbi = hojas.some(h => buscarReglaExactaFiltro(proy, 'sububicacion', ubi, h.sub) < 0);
+                if (algunaHeredaUbi) {
+                    const simBase = resolverReglaFiltroSimulador(proy, ubi, '');
+                    const baseIds = (simBase && Array.isArray(simBase.paginas))
+                        ? simBase.paginas.filter(p => p.id !== 'pagina-1' && p.id !== 'pagina-final').map(p => p.id)
+                        : todasIds;
+                    configDraft.filtros[proy].push({
+                        nombre: '',
+                        ubicaciones: [ubi],
+                        subUbicaciones: null,
+                        paginas: actualizarListaPaginas(baseIds)
+                    });
+                }
+            }
+
+            // Propagar el cambio a todas las reglas individuales de sub-ubicación de esta ubicación
+            configDraft.filtros[proy] = configDraft.filtros[proy].map(r => {
+                if (
+                    Array.isArray(r.ubicaciones) && r.ubicaciones.includes(ubi) &&
+                    Array.isArray(r.subUbicaciones) && r.subUbicaciones.length > 0
+                ) {
+                    return { ...r, paginas: actualizarListaPaginas(r.paginas) };
+                }
+                return r;
+            });
+        }
+
+        marcarCambios(true);
+        renderChecklistPaginasSitio();
+        renderListaFiltrosProyecto();
+        renderProyectos();
+    }
+
+    function aplicarSeleccionMasivaSitioInline(pageIds) {
+        const { proy, ubi, esDestinoFinal, esTodasUbis, esTodasSubs } = obtenerDestinoSitioPag();
+        if (!proy || !esDestinoFinal) return;
+
+        const cleanIds = ordenarPaginasPorCatalogo(pageIds);
+        const tieneHijas = (esTodasUbis || esTodasSubs) && tieneReglasHijasEnAlcance(proy, ubi, esTodasUbis, esTodasSubs);
+
+        if (tieneHijas) {
+            if (!Array.isArray(configDraft.filtros[proy])) {
+                configDraft.filtros[proy] = getReglasFiltroProyecto(proy);
+            }
+            if (esTodasUbis) {
+                // Unificar todo el proyecto bajo una sola regla limpia sin reglas hijas que la bloqueen
+                configDraft.filtros[proy] = [{
+                    nombre: '',
+                    ubicaciones: null,
+                    subUbicaciones: null,
+                    paginas: cleanIds
+                }];
+            } else if (esTodasSubs && ubi) {
+                separarReglaMultiUbicacion(proy, ubi, false);
+                // Quitar reglas hijas de sub-ubicación de esta ubicación y dejar una regla unificada para la ubicación
+                configDraft.filtros[proy] = configDraft.filtros[proy].filter(r => !(
+                    Array.isArray(r.ubicaciones) && r.ubicaciones.includes(ubi) &&
+                    Array.isArray(r.subUbicaciones) && r.subUbicaciones.length > 0
+                ));
+                const idxUbi = buscarReglaExactaFiltro(proy, 'ubicacion', ubi, '');
+                const reglaUbi = { nombre: '', ubicaciones: [ubi], subUbicaciones: null, paginas: cleanIds };
+                if (idxUbi >= 0) configDraft.filtros[proy][idxUbi] = reglaUbi;
+                else configDraft.filtros[proy].push(reglaUbi);
+            }
+            marcarCambios(true);
+            renderChecklistPaginasSitio();
+            renderListaFiltrosProyecto();
+            renderProyectos();
+            return;
+        }
+
+        guardarPaginasSitioInline(cleanIds);
+    }
+
     function guardarPaginasSitioInline(marcadas) {
         const { proy, ubi, sub, alcance, esDestinoFinal } = obtenerDestinoSitioPag();
         if (!proy || !esDestinoFinal) return;
 
-        const cleanIds = Array.isArray(marcadas) ? marcadas.filter(Boolean) : [];
+        const cleanIds = ordenarPaginasPorCatalogo(marcadas);
         const ubicaciones = (alcance === 'ubicacion' || alcance === 'sububicacion') ? [ubi] : null;
         const subUbicaciones = (alcance === 'sububicacion') ? [sub] : null;
 
@@ -2661,8 +2937,23 @@
             configDraft.filtros[proy] = getReglasFiltroProyecto(proy);
         }
 
-        // Si existía una regla multi-sub-ubicación previa que incluía esta sub-ubicación, separarla limpiamente
+        // Si existía una regla multi-ubicación previa que incluía esta ubicación, separarla limpiamente
+        if (alcance === 'ubicacion' && ubi) {
+            configDraft.filtros[proy] = configDraft.filtros[proy]
+                .map(r => {
+                    const tieneS = Array.isArray(r.subUbicaciones) && r.subUbicaciones.length > 0;
+                    if (!tieneS && Array.isArray(r.ubicaciones) && r.ubicaciones.length > 1 && r.ubicaciones.includes(ubi)) {
+                        const restantes = r.ubicaciones.filter(u => u !== ubi);
+                        return restantes.length ? { ...r, ubicaciones: restantes } : null;
+                    }
+                    return r;
+                })
+                .filter(Boolean);
+        }
+
+        // Si existía una regla multi-sub-ubicación (o multi-ubicación) previa que incluía este destino, separarla limpiamente
         if (alcance === 'sububicacion' && ubi && sub) {
+            separarReglaMultiUbicacion(proy, ubi, false);
             configDraft.filtros[proy] = configDraft.filtros[proy]
                 .map(r => {
                     if (
@@ -2701,9 +2992,44 @@
         renderProyectos();
     }
 
-    function quitarReglaSitioActual() {
-        const { proy, ubi, sub, alcance, esDestinoFinal } = obtenerDestinoSitioPag();
+    async function quitarReglaSitioActual() {
+        const { proy, ubi, sub, alcance, esDestinoFinal, esTodasUbis, esTodasSubs } = obtenerDestinoSitioPag();
         if (!proy || !esDestinoFinal) return;
+
+        const tieneHijas = (esTodasUbis || esTodasSubs) && tieneReglasHijasEnAlcance(proy, ubi, esTodasUbis, esTodasSubs);
+        if (tieneHijas) {
+            const titulo = esTodasUbis
+                ? `¿Restablecer todas las reglas de ${proy}?`
+                : `¿Restablecer todas las reglas de ${proy} · ${ubi}?`;
+            const texto = esTodasUbis
+                ? 'Se eliminarán las reglas personalizadas de todas las ubicaciones de este proyecto para que vuelvan a mostrar todas las páginas.'
+                : 'Se eliminarán las reglas personalizadas de esta ubicación y sus sub-ubicaciones.';
+            const conf = await Swal.fire({
+                icon: 'warning',
+                title: titulo,
+                text: texto,
+                showCancelButton: true,
+                confirmButtonText: 'Sí, restablecer',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#dc2626'
+            });
+            if (!conf.isConfirmed) return;
+
+            if (esTodasUbis) {
+                delete configDraft.filtros[proy];
+            } else if (esTodasSubs && ubi) {
+                separarReglaMultiUbicacion(proy, ubi, false);
+                configDraft.filtros[proy] = getReglasFiltroProyecto(proy).filter(r => !(Array.isArray(r.ubicaciones) && r.ubicaciones.includes(ubi)));
+                if (!configDraft.filtros[proy].length) delete configDraft.filtros[proy];
+            }
+            marcarCambios(true);
+            renderChecklistPaginasSitio();
+            renderListaFiltrosProyecto();
+            renderProyectos();
+            toast('info', 'Reglas restablecidas para este destino.');
+            return;
+        }
+
         const exactIdx = buscarReglaExactaFiltro(proy, alcance, ubi, sub);
         if (exactIdx < 0) return;
 
@@ -4624,15 +4950,14 @@
         document.getElementById('buscarPaginaSitioInput')?.addEventListener('input', renderChecklistPaginasSitio);
         document.getElementById('sitioPaginasChecklist')?.addEventListener('change', (e) => {
             if (!e.target.classList.contains('chk-sitio-pag-inline')) return;
-            const marcadas = Array.from(document.querySelectorAll('.chk-sitio-pag-inline:checked')).map(el => el.value);
-            guardarPaginasSitioInline(marcadas);
+            togglePaginaSitioInline(e.target.value, e.target.checked);
         });
         document.getElementById('btnSitioPagTodas')?.addEventListener('click', () => {
             const todas = getPaginasConfigurables().map(p => p.id);
-            guardarPaginasSitioInline(todas);
+            aplicarSeleccionMasivaSitioInline(todas);
         });
         document.getElementById('btnSitioPagNinguna')?.addEventListener('click', () => {
-            guardarPaginasSitioInline([]);
+            aplicarSeleccionMasivaSitioInline([]);
             toast('info', 'Sin páginas seleccionadas: el reporte saltará de la página 1 a Comentarios Finales.');
         });
         document.getElementById('btnSitioPagQuitarRegla')?.addEventListener('click', quitarReglaSitioActual);
