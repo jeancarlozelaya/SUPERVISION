@@ -114,23 +114,41 @@ function getProyectoOperativo(h = null) {
     return configProyecto ? configProyecto.proyecto : '';
 }
 
+function normProyectoClaveHal(v) {
+    return String(v || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function obtenerProyectosPermitidosAdminHal() {
+    if (!esModoSesion() || !sesionSupervision || sesionSupervision.role !== 'admin') return null;
+    if (!window.SUPERVISION_FB) return null;
+    if (typeof window.SUPERVISION_FB.esSuperAdminPrincipal === 'function' && window.SUPERVISION_FB.esSuperAdminPrincipal(sesionSupervision.email || '')) {
+        return null;
+    }
+    if (typeof window.SUPERVISION_FB.obtenerPermisosAdminParaUsuario !== 'function') return null;
+    const perms = window.SUPERVISION_FB.obtenerPermisosAdminParaUsuario(sesionSupervision.email || '', sesionSupervision.role || '');
+    if (!perms || perms.supProyectosTodos !== false) return null;
+    return new Set((Array.isArray(perms.supProyectos) ? perms.supProyectos : []).map(normProyectoClaveHal).filter(Boolean));
+}
+
 function poblarSelectWorkspaceSesion() {
     const sel = document.getElementById('workspaceProyectoSelect');
     if (!sel) return;
     const prev = proyectoFiltroSesion || 'TODOS';
+    const permitidos = obtenerProyectosPermitidosAdminHal();
+    const visiblesProys = (proyectosDisponibles || []).filter(p => !permitidos || permitidos.has(normProyectoClaveHal(p)));
     sel.innerHTML = '';
     const optTodos = document.createElement('option');
     optTodos.value = 'TODOS';
-    optTodos.textContent = 'Todos los proyectos';
+    optTodos.textContent = permitidos ? 'Todos mis proyectos' : 'Todos los proyectos';
     sel.appendChild(optTodos);
 
-    proyectosDisponibles.forEach(p => {
+    visiblesProys.forEach(p => {
         const opt = document.createElement('option');
         opt.value = p;
         opt.textContent = p;
         sel.appendChild(opt);
     });
-    sel.value = (prev && (prev === 'TODOS' || proyectosDisponibles.includes(prev))) ? prev : 'TODOS';
+    sel.value = (prev && (prev === 'TODOS' || visiblesProys.includes(prev))) ? prev : 'TODOS';
     proyectoFiltroSesion = sel.value;
 }
 
@@ -236,10 +254,24 @@ window.addEventListener('DOMContentLoaded', async () => {
                 if (fbSes.role === 'admin' && typeof window.SUPERVISION_AUTH.sincronizarFotosSupervisoresAdmin === 'function') {
                     window.SUPERVISION_AUTH.sincronizarFotosSupervisoresAdmin().then(() => renderizarHallazgos()).catch(() => {});
                 }
+                if (fbSes.role === 'admin' && window.SUPERVISION_FB && typeof window.SUPERVISION_FB.obtenerPermisosAdmins === 'function') {
+                    window.SUPERVISION_FB.obtenerPermisosAdmins(false).then(() => {
+                        poblarSelectWorkspaceSesion();
+                        const visibles = getHallazgosScopeProyecto();
+                        actualizarKPIs(calcularResumenHallazgosLocal(visibles));
+                        renderizarHallazgos();
+                    }).catch(() => {});
+                }
             }).catch(() => {});
         }
         window.addEventListener('pibrisa:fotos-supervisores-actualizadas', () => {
             if (sesionSupervision && sesionSupervision.role === 'admin') renderizarHallazgos();
+        });
+        window.addEventListener('pibrisa:admin-permisos-actualizados', () => {
+            poblarSelectWorkspaceSesion();
+            const visibles = getHallazgosScopeProyecto();
+            actualizarKPIs(calcularResumenHallazgosLocal(visibles));
+            renderizarHallazgos();
         });
     } else if (configProyecto && configProyecto.proyecto) {
         cargarListaProyectos();
@@ -514,9 +546,14 @@ function getSessionTokenAdmin() {
 let cargaHallazgosSeq = 0;
 
 function getHallazgosScopeProyecto() {
-    if (!esModoSesion() || proyectoFiltroSesion === 'TODOS') return datosHallazgos;
-    const objetivo = String(proyectoFiltroSesion || '').trim().toLowerCase();
-    return datosHallazgos.filter(h => String(h.proyecto || '').trim().toLowerCase() === objetivo);
+    if (!esModoSesion()) return datosHallazgos;
+    const permitidos = obtenerProyectosPermitidosAdminHal();
+    const base = permitidos
+        ? datosHallazgos.filter(h => h && permitidos.has(normProyectoClaveHal(h.proyecto)))
+        : datosHallazgos;
+    if (proyectoFiltroSesion === 'TODOS') return base;
+    const objetivo = normProyectoClaveHal(proyectoFiltroSesion);
+    return base.filter(h => normProyectoClaveHal(h.proyecto) === objetivo);
 }
 
 function getCacheKeyActual() {

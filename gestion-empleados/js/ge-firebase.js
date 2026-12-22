@@ -1297,14 +1297,41 @@
             });
         }
 
-        const lista = Array.from(mapa.values()).sort((a, b) => {
+        const esSuperAdm = esSuperAdminGE(user);
+        let lista = Array.from(mapa.values()).sort((a, b) => {
             const ea = (a.ubicacion ? `${a.proyecto} - ${a.ubicacion}` : a.proyecto);
             const eb = (b.ubicacion ? `${b.proyecto} - ${b.ubicacion}` : b.proyecto);
             return ea.localeCompare(eb, 'es');
         });
 
-        // Si es Admin, mantener sincronizado el catálogo liviano y accesos de Gestión y Bienestar (0 escrituras si no cambió)
-        if (esAdmin && lista.length > 0) {
+        // Si es Admin delegado (no super-admin principal), aplicar restricción de proyectos de Gestión de Empleados si fue configurada
+        if (esAdmin && !esSuperAdm) {
+            try {
+                if (fb && typeof fb.obtenerPermisosAdmins === 'function') {
+                    await fb.obtenerPermisosAdmins(false);
+                }
+                const emailAdm = normalizarTexto((user && user.email) || ses.email || '').toLowerCase();
+                const perms = (fb && typeof fb.obtenerPermisosAdminParaUsuario === 'function')
+                    ? fb.obtenerPermisosAdminParaUsuario(emailAdm, 'admin')
+                    : null;
+                if (perms && perms.geProyectosTodos === false) {
+                    const permitidosSet = new Set(
+                        (Array.isArray(perms.geProyectos) ? perms.geProyectos : [])
+                            .map((x) => normalizarSinAcentos(x))
+                            .filter(Boolean)
+                    );
+                    lista = lista.filter((p) => {
+                        const etiqueta = p.ubicacion ? `${p.proyecto} - ${p.ubicacion}` : p.proyecto;
+                        return permitidosSet.has(normalizarSinAcentos(p.id))
+                            || permitidosSet.has(normalizarSinAcentos(etiqueta))
+                            || permitidosSet.has(normalizarSinAcentos(p.proyecto));
+                    });
+                }
+            } catch (e) {}
+        }
+
+        // Si es Admin principal, mantener sincronizado el catálogo liviano y accesos de Gestión y Bienestar (0 escrituras si no cambió)
+        if (esAdmin && esSuperAdm && lista.length > 0) {
             sincronizarCatalogoBienestarFirestore(ctx, lista, false).catch(() => {});
             sincronizarAccesosPerfilesPendientesEnSegundoPlano(ctx, lista).catch(() => {});
         }

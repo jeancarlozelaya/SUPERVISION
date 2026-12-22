@@ -22,15 +22,15 @@
     <link rel="icon" href="Imágenes/Icono.png" type="image/png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/supervision-theme.css?v=3.6.13">
-    <link rel="stylesheet" href="css/menu-supervision.css?v=3.7.4">
+    <link rel="stylesheet" href="css/supervision-theme.css?v=3.7.5">
+    <link rel="stylesheet" href="css/menu-supervision.css?v=3.7.5">
 
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
     <script src="js/endpoints.js"></script>
-    <script src="js/mensajes-motivacionales.js?v=3.6.21"></script>
+    <script src="js/mensajes-motivacionales.js?v=3.7.5"></script>
     <script src="js/supervision-catalogos.js?v=3.6.13"></script>
-    <script src="js/supervision-firebase.js?v=3.7.4"></script>
-    <script src="js/supervision-auth.js?v=3.6.22"></script>
+    <script src="js/supervision-firebase.js?v=3.7.5"></script>
+    <script src="js/supervision-auth.js?v=3.7.5"></script>
     <script src="js/supervision-sync.js?v=3.7.0" defer></script>
 </head>
 
@@ -360,41 +360,24 @@
                             </label>
                         </div>
 
-                        <div class="cuenta-actions-list" style="margin-top:10px;">
-                            <button type="button" class="cuenta-row-btn" id="btnPermisosAdmins" onclick="accionPermisosAdmins()" style="display:none;">
-                                <span class="cuenta-row-icon"><i class="fas fa-user-shield"></i></span>
-                                <span class="cuenta-row-copy">
-                                    <div class="cuenta-row-title">Permisos de Administradores</div>
-                                    <div class="cuenta-row-sub">Configura acceso de otros administradores a Admin, Firebase y Editor</div>
-                                </span>
-                                <i class="fas fa-chevron-right cuenta-row-chevron"></i>
+                        <div class="cuenta-section-title" style="margin-top:16px;">Gestión de directorios</div>
+                        <div class="cuenta-admin-tiles" role="group" aria-label="Gestión de directorios">
+                            <button type="button" class="cuenta-admin-tile" onclick="accionGestionSupervisores()">
+                                <span class="cuenta-admin-tile-icon is-blue"><i class="fas fa-users-cog"></i></span>
+                                <span class="cuenta-admin-tile-title">Accesos</span>
+                                <span class="cuenta-admin-tile-sub">Equipo y permisos</span>
                             </button>
 
-                            <button type="button" class="cuenta-row-btn" onclick="accionGestionSupervisores()">
-                                <span class="cuenta-row-icon"><i class="fas fa-users-cog"></i></span>
-                                <span class="cuenta-row-copy">
-                                    <div class="cuenta-row-title">Gestionar Accesos</div>
-                                    <div class="cuenta-row-sub">Altas, correos autorizados, roles y estados</div>
-                                </span>
-                                <i class="fas fa-chevron-right cuenta-row-chevron"></i>
+                            <button type="button" class="cuenta-admin-tile" onclick="accionGestionClientes()">
+                                <span class="cuenta-admin-tile-icon is-teal"><i class="fas fa-building-user"></i></span>
+                                <span class="cuenta-admin-tile-title">Clientes</span>
+                                <span class="cuenta-admin-tile-sub">Portal externo</span>
                             </button>
 
-                            <button type="button" class="cuenta-row-btn" onclick="accionGestionClientes()">
-                                <span class="cuenta-row-icon"><i class="fas fa-building-user"></i></span>
-                                <span class="cuenta-row-copy">
-                                    <div class="cuenta-row-title">Gestionar clientes (Portal)</div>
-                                    <div class="cuenta-row-sub">Accesos por proyecto / ubicación con cualquier correo</div>
-                                </span>
-                                <i class="fas fa-chevron-right cuenta-row-chevron"></i>
-                            </button>
-
-                            <button type="button" class="cuenta-row-btn" onclick="accionGestionCapitalHumano()">
-                                <span class="cuenta-row-icon"><i class="fas fa-user-tie"></i></span>
-                                <span class="cuenta-row-copy">
-                                    <div class="cuenta-row-title">Gestionar Capital Humano</div>
-                                    <div class="cuenta-row-sub">Cuentas con consulta en Gestión de Empleados por proyecto</div>
-                                </span>
-                                <i class="fas fa-chevron-right cuenta-row-chevron"></i>
+                            <button type="button" class="cuenta-admin-tile" onclick="accionGestionCapitalHumano()">
+                                <span class="cuenta-admin-tile-icon is-indigo"><i class="fas fa-user-tie"></i></span>
+                                <span class="cuenta-admin-tile-title">Capital Humano</span>
+                                <span class="cuenta-admin-tile-sub">Consulta RH</span>
                             </button>
                         </div>
                     </div>
@@ -750,12 +733,10 @@
         const itemEditor = document.getElementById('menuItemEditorConfig');
         const tabBtnAdmin = document.getElementById('cuentaTabBtnAdmin');
         const tabBtnFirebase = document.getElementById('cuentaTabBtnFirebase');
-        const btnPermAdmins = document.getElementById('btnPermisosAdmins');
 
         if (itemEditor) itemEditor.style.display = perms.editorConfig ? 'flex' : 'none';
         if (tabBtnAdmin) tabBtnAdmin.style.display = perms.adminTab ? 'inline-flex' : 'none';
         if (tabBtnFirebase) tabBtnFirebase.style.display = perms.firebaseTab ? 'inline-flex' : 'none';
-        if (btnPermAdmins) btnPermAdmins.style.display = perms.esSuperAdminPrincipal ? 'flex' : 'none';
 
         if (_cuentaTabActual === 'admin' && !perms.adminTab) {
             cambiarTabCuenta('cuenta');
@@ -1023,134 +1004,6 @@
         }
     });
 
-    async function accionPermisosAdmins() {
-        const sesion = window.SUPERVISION_AUTH ? window.SUPERVISION_AUTH.getSession() : null;
-        if (!obtenerPermisosAdminUI(sesion).esSuperAdminPrincipal) return;
-        if (!window.SUPERVISION_FB || !window.Swal) return;
-        cerrarModalCuenta();
-
-        Swal.fire({
-            title: 'Permisos de Administradores',
-            html: '<div class="perm-admins-empty"><i class="fas fa-spinner fa-spin"></i> Cargando administradores...</div>',
-            showConfirmButton: false,
-            allowOutsideClick: false
-        });
-
-        try {
-            const [admins, permsData] = await Promise.all([
-                window.SUPERVISION_FB.listarAdministradoresDelegables(),
-                window.SUPERVISION_FB.obtenerPermisosAdmins(true)
-            ]);
-            const mapaActual = (permsData && permsData.permisos) ? permsData.permisos : {};
-            const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-            const listaHtml = admins.length === 0
-                ? '<div class="perm-admins-empty">No hay otros administradores registrados en este momento. Puedes asignar el rol Administrador desde <strong>Gestionar Accesos</strong>.</div>'
-                : admins.map((adm, idx) => {
-                    const p = mapaActual[adm.email] || { adminTab: false, firebaseTab: false, editorConfig: false };
-                    const ini = obtenerIniciales(adm.nombre || adm.email);
-                    const fotoHtml = (adm.photoUrl && /^https?:\/\//i.test(adm.photoUrl))
-                        ? `<img src="${esc(adm.photoUrl)}" alt="${esc(adm.nombre)}" referrerpolicy="no-referrer">`
-                        : esc(ini);
-                    const estadoBadge = adm.estado && adm.estado !== 'Activo'
-                        ? ' <span style="font-size:0.7rem;color:#dc2626;font-weight:600;">(Inactivo)</span>'
-                        : '';
-                    return `
-                        <div class="perm-admin-card" data-perm-email="${esc(adm.email)}">
-                            <div class="perm-admin-head">
-                                <span class="perm-admin-avatar">${fotoHtml}</span>
-                                <div class="perm-admin-meta">
-                                    <div class="perm-admin-name">${esc(adm.nombre)}${estadoBadge}</div>
-                                    <div class="perm-admin-email">${esc(adm.email)}</div>
-                                </div>
-                            </div>
-                            <div class="perm-admin-toggles">
-                                <div class="perm-toggle-row">
-                                    <div class="perm-toggle-copy">
-                                        <div class="perm-toggle-title">Pestaña Admin y Geocerca</div>
-                                        <div class="perm-toggle-sub">Control de Geocerca (Menú y Revisión), Accesos, Clientes y CH</div>
-                                    </div>
-                                    <label class="cuenta-switch" aria-label="Pestaña Admin para ${esc(adm.nombre)}">
-                                        <input type="checkbox" id="permAdm_${idx}_adminTab" data-perm-key="adminTab" ${p.adminTab ? 'checked' : ''}>
-                                        <span class="cuenta-switch-track"></span>
-                                        <span class="cuenta-switch-knob"></span>
-                                    </label>
-                                </div>
-                                <div class="perm-toggle-row">
-                                    <div class="perm-toggle-copy">
-                                        <div class="perm-toggle-title">Pestaña Firebase</div>
-                                        <div class="perm-toggle-sub">Consulta del consumo diario del equipo</div>
-                                    </div>
-                                    <label class="cuenta-switch" aria-label="Pestaña Firebase para ${esc(adm.nombre)}">
-                                        <input type="checkbox" id="permAdm_${idx}_firebaseTab" data-perm-key="firebaseTab" ${p.firebaseTab ? 'checked' : ''}>
-                                        <span class="cuenta-switch-track"></span>
-                                        <span class="cuenta-switch-knob"></span>
-                                    </label>
-                                </div>
-                                <div class="perm-toggle-row">
-                                    <div class="perm-toggle-copy">
-                                        <div class="perm-toggle-title">Editor de Configuración</div>
-                                        <div class="perm-toggle-sub">Edición de proyectos, preguntas y geocercas</div>
-                                    </div>
-                                    <label class="cuenta-switch" aria-label="Editor de Configuración para ${esc(adm.nombre)}">
-                                        <input type="checkbox" id="permAdm_${idx}_editorConfig" data-perm-key="editorConfig" ${p.editorConfig ? 'checked' : ''}>
-                                        <span class="cuenta-switch-track"></span>
-                                        <span class="cuenta-switch-knob"></span>
-                                    </label>
-                                </div>
-                            </div>
-                        </div>
-                    `;
-                }).join('');
-
-            const resModal = await Swal.fire({
-                title: 'Permisos de Administradores',
-                width: 560,
-                html: `
-                    <div class="perm-admins-note">
-                        <i class="fas fa-shield-halved" style="color:var(--sup-brand);margin-right:5px;"></i>
-                        Tu perfil principal siempre mantiene acceso total. Los demás administradores tienen estos módulos desactivados por defecto hasta que los habilites aquí.
-                    </div>
-                    <div class="perm-admins-list" id="pbPermAdminsList">${listaHtml}</div>
-                `,
-                showCancelButton: true,
-                showConfirmButton: admins.length > 0,
-                confirmButtonText: 'Guardar permisos',
-                cancelButtonText: admins.length > 0 ? 'Cancelar' : 'Cerrar',
-                confirmButtonColor: '#1d4ed8',
-                preConfirm: () => {
-                    const nuevoMapa = { ...mapaActual };
-                    const cards = document.querySelectorAll('#pbPermAdminsList .perm-admin-card[data-perm-email]');
-                    cards.forEach((card) => {
-                        const em = String(card.getAttribute('data-perm-email') || '').trim().toLowerCase();
-                        if (!em) return;
-                        nuevoMapa[em] = {
-                            adminTab: Boolean(card.querySelector('input[data-perm-key="adminTab"]')?.checked),
-                            firebaseTab: Boolean(card.querySelector('input[data-perm-key="firebaseTab"]')?.checked),
-                            editorConfig: Boolean(card.querySelector('input[data-perm-key="editorConfig"]')?.checked)
-                        };
-                    });
-                    return nuevoMapa;
-                }
-            });
-
-            if (resModal.isConfirmed && resModal.value) {
-                const actor = sesion.displayName || sesion.email || 'Jeancarlo Zelaya';
-                await window.SUPERVISION_FB.guardarPermisosAdmins(resModal.value, actor);
-                Swal.fire({
-                    icon: 'success',
-                    title: 'Permisos guardados correctamente',
-                    toast: true,
-                    position: 'top-end',
-                    showConfirmButton: false,
-                    timer: 2400
-                });
-            }
-        } catch (err) {
-            console.error('Error configurando permisos de administradores:', err);
-            Swal.fire('Error', err?.message || 'No se pudieron cargar o guardar los permisos.', 'error');
-        }
-    }
 
     async function accionGestionSupervisores() {
         const sesion = window.SUPERVISION_AUTH ? window.SUPERVISION_AUTH.getSession() : null;
@@ -1455,7 +1308,7 @@
             if (greetSub) {
                 const esCliente = sesion.role === 'cliente';
                 const msgDia = (!esCliente && window.PB_MOTIVACION && typeof window.PB_MOTIVACION.obtenerMensajeDelDia === 'function')
-                    ? window.PB_MOTIVACION.obtenerMensajeDelDia()
+                    ? window.PB_MOTIVACION.obtenerMensajeDelDia(new Date(), sesion)
                     : '';
                 greetSub.textContent = msgDia || (esAdmin
                     ? 'Panel de administración y control operativo en tiempo real'

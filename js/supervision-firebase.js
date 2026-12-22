@@ -521,6 +521,7 @@ window.SUPERVISION_FB = (function () {
                 }
             }
             auth = sdk.getAuth(app);
+            auth.languageCode = 'es';
             googleProvider = new sdk.GoogleAuthProvider();
             googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -1141,7 +1142,15 @@ window.SUPERVISION_FB = (function () {
                 try { await user.reload(); } catch (e) {}
             }
             if (!user.emailVerified) {
-                try { await sdk.sendEmailVerification(user); } catch (e) {}
+                try {
+                    auth.languageCode = 'es';
+                    const acs = construirActionCodeSettings();
+                    if (acs) {
+                        await sdk.sendEmailVerification(user, acs).catch(() => sdk.sendEmailVerification(user));
+                    } else {
+                        await sdk.sendEmailVerification(user);
+                    }
+                } catch (e) {}
                 await sdk.signOut(auth);
                 return {
                     needsEmailVerification: true,
@@ -1192,7 +1201,15 @@ window.SUPERVISION_FB = (function () {
             const nombreAdmin = ADMIN_NAMES_BY_EMAIL[emailLimpio] || 'ADMINISTRADOR';
             try { await sdk.updateProfile(user, { displayName: nombreAdmin }); } catch (e) {}
             if (!user.emailVerified) {
-                try { await sdk.sendEmailVerification(user); } catch (e) {}
+                try {
+                    auth.languageCode = 'es';
+                    const acs = construirActionCodeSettings();
+                    if (acs) {
+                        await sdk.sendEmailVerification(user, acs).catch(() => sdk.sendEmailVerification(user));
+                    } else {
+                        await sdk.sendEmailVerification(user);
+                    }
+                } catch (e) {}
                 await sdk.signOut(auth);
                 return {
                     needsEmailVerification: true,
@@ -1249,6 +1266,7 @@ window.SUPERVISION_FB = (function () {
         try {
             tempApp = sdk.initializeApp(fbConfig, tempName);
             const tempAuth = sdk.getAuth(tempApp);
+            tempAuth.languageCode = 'es';
             const cred = await sdk.createUserWithEmailAndPassword(tempAuth, emailLimpio, pass);
             const newUser = cred && cred.user;
             if (newUser && nombre) {
@@ -1342,6 +1360,18 @@ window.SUPERVISION_FB = (function () {
         }
     }
 
+    function construirActionCodeSettings() {
+        try {
+            if (typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol)) {
+                const url = new URL('./index.html', window.location.href).href;
+                if (/^https?:\/\//i.test(url)) {
+                    return { url, handleCodeInApp: false };
+                }
+            }
+        } catch (e) {}
+        return null;
+    }
+
     async function restablecerPasswordCorreo(email) {
         await ensureInit();
         const emailLimpio = normalizarEmail(email);
@@ -1349,7 +1379,21 @@ window.SUPERVISION_FB = (function () {
             throw new Error('Escribe primero tu correo electrónico para enviarte el enlace de recuperación.');
         }
         try {
-            await sdk.sendPasswordResetEmail(auth, emailLimpio);
+            auth.languageCode = 'es';
+            const acs = construirActionCodeSettings();
+            if (acs) {
+                try {
+                    await sdk.sendPasswordResetEmail(auth, emailLimpio, acs);
+                } catch (acsErr) {
+                    if (acsErr && (acsErr.code === 'auth/unauthorized-continue-uri' || acsErr.code === 'auth/invalid-continue-uri')) {
+                        await sdk.sendPasswordResetEmail(auth, emailLimpio);
+                    } else {
+                        throw acsErr;
+                    }
+                }
+            } else {
+                await sdk.sendPasswordResetEmail(auth, emailLimpio);
+            }
             return { ok: true, email: emailLimpio };
         } catch (err) {
             throw new Error(traducirErrorAuth(err));
@@ -5902,12 +5946,32 @@ window.SUPERVISION_FB = (function () {
     const ADMIN_PERMS_TTL_MS = 3 * 60 * 1000;
     let _adminPermsMem = null;
 
+    function normalizarListaProyectosPermiso(arr) {
+        if (!Array.isArray(arr)) return [];
+        const seen = new Set();
+        const out = [];
+        arr.forEach((item) => {
+            const clean = String(item || '').trim().slice(0, 160);
+            if (!clean) return;
+            const k = clean.toLowerCase();
+            if (!seen.has(k)) {
+                seen.add(k);
+                out.push(clean);
+            }
+        });
+        return out;
+    }
+
     function normalizarEntradaPermisosAdmin(raw) {
         const obj = (raw && typeof raw === 'object') ? raw : {};
         return {
             adminTab: obj.adminTab === true,
             firebaseTab: obj.firebaseTab === true,
-            editorConfig: obj.editorConfig === true
+            editorConfig: obj.editorConfig === true,
+            supProyectosTodos: obj.supProyectosTodos !== false,
+            supProyectos: normalizarListaProyectosPermiso(obj.supProyectos),
+            geProyectosTodos: obj.geProyectosTodos !== false,
+            geProyectos: normalizarListaProyectosPermiso(obj.geProyectos)
         };
     }
 
@@ -5980,7 +6044,11 @@ window.SUPERVISION_FB = (function () {
                 esSuperAdminPrincipal: true,
                 adminTab: true,
                 firebaseTab: true,
-                editorConfig: true
+                editorConfig: true,
+                supProyectosTodos: true,
+                supProyectos: [],
+                geProyectosTodos: true,
+                geProyectos: []
             };
         }
         if (role !== 'admin') {
@@ -5988,7 +6056,11 @@ window.SUPERVISION_FB = (function () {
                 esSuperAdminPrincipal: false,
                 adminTab: false,
                 firebaseTab: false,
-                editorConfig: false
+                editorConfig: false,
+                supProyectosTodos: true,
+                supProyectos: [],
+                geProyectosTodos: true,
+                geProyectos: []
             };
         }
         const cached = leerCachePermisosAdmins();
@@ -5997,7 +6069,11 @@ window.SUPERVISION_FB = (function () {
             esSuperAdminPrincipal: false,
             adminTab: Boolean(entry && entry.adminTab === true),
             firebaseTab: Boolean(entry && entry.firebaseTab === true),
-            editorConfig: Boolean(entry && entry.editorConfig === true)
+            editorConfig: Boolean(entry && entry.editorConfig === true),
+            supProyectosTodos: entry ? (entry.supProyectosTodos !== false) : true,
+            supProyectos: entry ? normalizarListaProyectosPermiso(entry.supProyectos) : [],
+            geProyectosTodos: entry ? (entry.geProyectosTodos !== false) : true,
+            geProyectos: entry ? normalizarListaProyectosPermiso(entry.geProyectos) : []
         };
     }
 
@@ -6173,6 +6249,31 @@ window.SUPERVISION_FB = (function () {
         }
 
         return Array.from(mapa.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    }
+
+    async function listarPerfilesGEParaPermisos() {
+        await ensureInit();
+        const user = auth && auth.currentUser ? auth.currentUser : await waitForAuthReady();
+        if (!user || !esSuperAdminPrincipal(user.email)) {
+            return [];
+        }
+        try {
+            const snap = await sdk.getDocs(sdk.query(sdk.collection(db, 'ge_perfiles'), sdk.limit(100)));
+            const out = [];
+            snap.docs.forEach((d) => {
+                const p = d.data() || {};
+                if (String(p.estado || 'Activo') === 'Inactivo') return;
+                const proyecto = String(p.proyecto || '').trim();
+                const ubicacion = String(p.ubicacion || '').trim();
+                if (!proyecto) return;
+                const etiqueta = ubicacion ? `${proyecto} - ${ubicacion}` : proyecto;
+                out.push({ id: d.id, proyecto, ubicacion, etiqueta });
+            });
+            return out.sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es'));
+        } catch (err) {
+            console.warn('No se pudieron consultar perfiles de Gestión de Empleados:', err);
+            return [];
+        }
     }
 
     // ==================== FOTO DE PERFIL (SUPERVISORES Y ADMINS) ====================
@@ -7302,6 +7403,7 @@ window.SUPERVISION_FB = (function () {
         guardarPermisosAdmins,
         leerCachePermisosAdmins,
         listarAdministradoresDelegables,
+        listarPerfilesGEParaPermisos,
         actualizarFotoPerfil,
         subirYGuardarFotoPerfil,
         actualizarFotoPerfilUsuarioAdmin,

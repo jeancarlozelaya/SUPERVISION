@@ -376,20 +376,225 @@
         'Tu esfuerzo de hoy construye la estabilidad y el orgullo del mañana.',
         'Sonríe, respira hondo y disfruta construir un gran día.',
         'La excelencia diaria es el mejor homenaje que puedes hacer a tu talento.',
-        'Cierra cada ciclo con gratitud y abre el siguiente con entusiasmo renovado.'
+        'Cierra cada ciclo con gratitud y abre el siguiente con entusiasmo renovado.',
+        'Hoy demuestra con hechos tranquilos lo mucho que valoras tu trabajo.',
+        'Cada paso dado con constancia vale más que una carrera apresurada.',
+        'La verdadera fuerza profesional se nota en la serenidad con la que respondes.',
+        'El respeto que siembras en el equipo siempre vuelve multiplicado en apoyo.',
+        'Haz de tu jornada un ejemplo de orden, claridad y trato cordial.',
+        'Cuando enfocas tu mente en avanzar, las distracciones pierden poder.',
+        'Cada mañana te ofrece una página limpia para escribir un nuevo logro.',
+        'Tu iniciativa para mejorar procesos marca la diferencia en todo el equipo.',
+        'La confianza se edifica cumpliendo bien incluso las tareas más sencillas.',
+        'Un trato humano y respetuoso hace memorable cualquier servicio.',
+        'Hoy avanza sin prisa pero sin pausa: la consistencia siempre triunfa.',
+        'El hábito de revisar cada detalle evita tropiezos y eleva tu nivel.',
+        'Agradece tus aprendizajes recientes: te preparan para retos mayores.',
+        'Tu disposición para escuchar convierte diferencias en acuerdos útiles.',
+        'La energía positiva que traes al iniciar cambia el ritmo de toda la mañana.',
+        'Cada meta compartida se vuelve más liviana cuando todos aportan su parte.',
+        'Sé constante con tu palabra: la confiabilidad es tu mayor patrimonio.',
+        'Hoy elige ver el lado práctico de cada reto y resuélvelo con calma.',
+        'El esfuerzo organizado rinde el doble y deja espacio para disfrutar el día.',
+        'La excelencia comienza cuando decides no conformarte con lo mínimo.',
+        'Reconocer una buena idea ajena demuestra seguridad y liderazgo real.',
+        'Cada jornada completada con esmero fortalece tu prestigio profesional.',
+        'Mantén viva tu curiosidad: siempre hay una forma más inteligente de trabajar.',
+        'Tu calma en los momentos exigentes da seguridad a todo tu entorno.',
+        'No pospongas el pequeño paso que hoy puede acercarte a una gran mejora.',
+        'La disciplina constante transforma intenciones valiosas en logros concretos.',
+        'Trabajar con alegría sana contagia motivación a quienes te acompañan.',
+        'El cuidado por la calidad habla bien de ti incluso cuando no estás presente.',
+        'Hoy enfoca tu talento en terminar lo importante con criterio y precisión.',
+        'Cada conversación honesta y amable construye relaciones laborales más fuertes.',
+        'La experiencia se afina cuando combinas acción diaria con reflexión serena.',
+        'Tu entrega constante inspira confianza en clientes, colegas y líderes.',
+        'Un equipo que celebra sus avances mantiene siempre alta la moral.',
+        'La prevención inteligente ahorra contratiempos y protege a todos.',
+        'Hoy date el crédito de haber superado jornadas difíciles con entereza.',
+        'La claridad al planificar te devuelve tiempo y tranquilidad durante el día.',
+        'Cuando sirves con genuino interés, el resultado se nota de inmediato.',
+        'Cada nueva destreza que dominas abre puertas que antes no veías.',
+        'La humildad para corregir a tiempo es una señal inequívoca de madurez.',
+        'Tu puntualidad transmite respeto por el esfuerzo de todo el equipo.',
+        'Avanza con paso firme: el progreso diario siempre supera la perfección tardía.',
+        'Un gesto de compañerismo oportuno transforma un día pesado en uno llevadero.',
+        'Hoy cultiva la paciencia activa: trabaja con fe mientras llegan los frutos.',
+        'El orgullo genuino nace de saber que entregaste tu mejor versión.',
+        'La comunicación breve, clara y respetuosa acelera cualquier proyecto.',
+        'Cada obstáculo superado hoy te vuelve más hábil para los desafíos de mañana.',
+        'Tu actitud constructiva convierte problemas complejos en planes alcanzables.',
+        'No subestimes el efecto positivo de mantener tu área limpia y ordenada.',
+        'La constancia en los pequeños buenos hábitos define una gran trayectoria.',
+        'Hoy trabaja con la certeza de que tu labor impacta positivamente a otros.',
+        'El entusiasmo bien enfocado multiplica tu creatividad y tu rendimiento.',
+        'Cuando todos cuidan la calidad, el éxito deja de ser casualidad.',
+        'Aprender a priorizar con calma es una de las mejores herramientas del día.',
+        'Tu integridad profesional te respalda en cada decisión que tomas.',
+        'Cada hora bien aprovechada te acerca al descanso con satisfacción.',
+        'La empatía cotidiana construye equipos sólidos y lugares de trabajo sanos.',
+        'Hoy da el ejemplo llegando con buena disposición y mente enfocada.',
+        'Los grandes resultados se tejen con paciencia, oficio y compromiso diario.',
+        'Tu capacidad de adaptación te permite brillar incluso cuando cambian los planes.',
+        'Valorar el esfuerzo silencioso de los demás fortalece el espíritu de equipo.',
+        'La excelencia se nota cuando haces bien las cosas aunque nadie supervise.',
+        'Hoy convierte tus pendientes más importantes en victorias tempranas.',
+        'La serenidad te ayuda a pensar mejor y elegir la respuesta más sabia.',
+        'Cada palabra de respeto que usas eleva la cultura de tu lugar de trabajo.',
+        'El aprendizaje diario mantiene fresca tu mente y vigente tu experiencia.',
+        'Tu constancia demuestra que los objetivos ambiciosos sí se pueden cumplir.',
+        'Trabaja hoy con foco, amabilidad y la convicción de que puedes lograrlo.',
+        'Un buen plan seguido con disciplina vale más que mil impulsos desordenados.',
+        'Cada detalle pulido a tiempo eleva el estándar de todo el proyecto.',
+        'La gratitud por el trabajo y el equipo renueva la motivación cada mañana.',
+        'Confía en el camino recorrido: cada experiencia te ha hecho más capaz.',
+        'Tu compromiso real se percibe en la dedicación con la que atiendes cada tarea.',
+        'Hoy practica escuchar para entender y verás cómo fluyen las soluciones.',
+        'La perseverancia serena derriba barreras que al principio parecían enormes.',
+        'El equilibrio entre exigencia y trato amable produce los mejores equipos.',
+        'Cada esfuerzo honesto que haces hoy construye tu estabilidad futura.',
+        'Mantén el ánimo arriba: las buenas actitudes atraen mejores resultados.',
+        'Tu iniciativa responsable convierte buenas ideas en mejoras visibles.',
+        'Hoy concéntrate en avanzar con orden y disfrutar el proceso.',
+        'La colaboración sincera hace que cada talento encuentre su mejor lugar.',
+        'No permitas que una dificultad pequeña apague el brillo de tu jornada.',
+        'La calidad del servicio empieza en la actitud con la que saludas hoy.',
+        'Cada meta semanal se conquista cuidando bien las decisiones de hoy.',
+        'Tu profesionalismo genera un ambiente donde todos trabajan con confianza.',
+        'La creatividad florece cuando te preguntas cómo hacer algo un poco mejor.',
+        'Hoy actúa con criterio, cumple con gusto y siembra buena energía.',
+        'El respeto a cada compromiso fortalece tu reputación día tras día.',
+        'Cuando trabajas con serenidad, las soluciones aparecen con mayor claridad.',
+        'Cada jornada productiva te regala experiencia que nadie puede quitarte.',
+        'Tu disposición para aprender te mantiene siempre un paso adelante.',
+        'Un equipo unido supera los imprevistos con ingenio y solidaridad.',
+        'Hoy celebra el avance real, por discreto que parezca a simple vista.',
+        'La disciplina en lo cotidiano es la llave silenciosa del éxito duradero.',
+        'Cuida tus pensamientos al iniciar el día: marcan el rumbo de tus acciones.',
+        'Tu calidez y respeto hacen más agradable la labor de quienes te rodean.',
+        'Cada proyecto exitoso lleva detrás el compromiso diario de grandes personas.',
+        'La precisión en tu trabajo transmite seguridad y orgullo profesional.',
+        'Hoy elige responder con calma, proponer soluciones y sumar al equipo.',
+        'El hábito de terminar lo que empiezas fortalece tu confianza interior.',
+        'La generosidad al compartir un buen consejo enriquece a todo el grupo.',
+        'Tu esfuerzo constante convierte metas exigentes en resultados alcanzables.',
+        'Mantén clara tu intención hoy: aportar calidad, orden y buen trato.',
+        'Cada desafío bien manejado te prepara para asumir mayores responsabilidades.',
+        'La constancia amable contigo mismo te ayuda a crecer sin agotarte.',
+        'Un gesto cordial al comenzar la jornada abre puertas todo el día.',
+        'Tu atención al detalle protege la calidad y respalda a todo tu equipo.',
+        'Hoy enfócate en soluciones concretas y deja atrás las preocupaciones inútiles.',
+        'El trabajo hecho con dedicación deja una huella que se recuerda con aprecio.',
+        'La confianza en el equipo se alimenta de transparencia y apoyo mutuo.',
+        'Cada nuevo día trae la oportunidad de pulir tu oficio con entusiasmo.',
+        'Tu responsabilidad constante es un pilar valioso para cada meta común.',
+        'Agradece los avances logrados esta semana y sigue impulsando lo bueno.',
+        'La serenidad frente a la presión distingue a los verdaderos expertos.',
+        'Hoy pon intención positiva en cada tarea y notarás la diferencia.',
+        'El respeto por las personas y por el oficio caminan siempre de la mano.',
+        'Cada idea constructiva que compartes suma valor al progreso colectivo.',
+        'Tu resiliencia te ayuda a transformar contratiempos en aprendizajes sólidos.',
+        'La organización sencilla y constante evita el estrés innecesario.',
+        'Hoy recuerda que tu talento crece cada vez que lo pones en acción.',
+        'El buen ejemplo cotidiano educa e inspira más que cualquier discurso.',
+        'Cada tarea resuelta a tiempo abre espacio para nuevos logros.',
+        'Tu energía constructiva ayuda a que el equipo avance con armonía.',
+        'La honestidad en los pequeños detalles construye grandes confianzas.',
+        'Hoy da un paso decidido hacia tus objetivos con mente clara y serena.',
+        'El orgullo sano por un trabajo bien hecho renueva tus ganas de seguir.',
+        'Cuando el propósito está claro, el esfuerzo diario cobra verdadero sentido.',
+        'Cada día de compromiso sincero suma solidez a tu crecimiento personal.',
+        'Tu actitud positiva frente a los retos ilumina el camino de todo el equipo.',
+        'Cuidar la calidad en silencio también construye prestigio duradero.',
+        'La paciencia bien dirigida convierte esfuerzos cotidianos en resultados memorables.',
+        'Hoy celebra el privilegio de aportar valor real con tu talento y entrega.',
+        'Sigue construyendo con paciencia, respeto y excelencia: vas por muy buen camino.'
     ];
 
-    function obtenerIndiceDelDia(fecha) {
+    const PASOS_COPRIMOS_500 = [
+        1, 3, 7, 9, 11, 13, 17, 19, 21, 23, 27, 29, 31, 33, 37, 39,
+        41, 43, 47, 49, 51, 53, 57, 59, 61, 63, 67, 69, 71, 73, 77, 79,
+        81, 83, 87, 89, 91, 93, 97, 99, 101, 103, 107, 109, 111, 113, 117, 119
+    ];
+
+    function hashTextoDeterministico(str) {
+        let h = 2166136261;
+        const s = String(str || '');
+        for (let i = 0; i < s.length; i++) {
+            h ^= s.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0);
+    }
+
+    function obtenerSemillaUsuarioActual(usuarioClaveOpt) {
+        if (usuarioClaveOpt && typeof usuarioClaveOpt === 'string' && usuarioClaveOpt.trim()) {
+            return usuarioClaveOpt.trim().toLowerCase();
+        }
+        if (usuarioClaveOpt && typeof usuarioClaveOpt === 'object') {
+            const k = usuarioClaveOpt.email || usuarioClaveOpt.uid || usuarioClaveOpt.supervisor || usuarioClaveOpt.displayName || usuarioClaveOpt.nombre || '';
+            if (String(k).trim()) return String(k).trim().toLowerCase();
+        }
+        try {
+            if (global.SUPERVISION_AUTH && typeof global.SUPERVISION_AUTH.getSession === 'function') {
+                const ses = global.SUPERVISION_AUTH.getSession();
+                if (ses) {
+                    const k = ses.email || ses.uid || ses.supervisor || ses.displayName || '';
+                    if (String(k).trim()) return String(k).trim().toLowerCase();
+                }
+            }
+        } catch (e) {}
+        try {
+            const rawSup = localStorage.getItem('pibrisa_sup_session_v2');
+            if (rawSup) {
+                const s = JSON.parse(rawSup);
+                const k = (s && (s.email || s.uid || s.supervisor || s.displayName)) || '';
+                if (String(k).trim()) return String(k).trim().toLowerCase();
+            }
+        } catch (e) {}
+        try {
+            const rawBie = localStorage.getItem('pb_ge_bienestar_session_v1');
+            if (rawBie) {
+                const b = JSON.parse(rawBie);
+                const k = (b && (b.dni || b.email || b.uid || b.nombre)) || '';
+                if (String(k).trim()) return String(k).trim().toLowerCase();
+            }
+        } catch (e) {}
+        try {
+            const SEED_KEY = 'pibrisa_motivacion_seed_v1';
+            let seed = localStorage.getItem(SEED_KEY);
+            if (!seed) {
+                seed = 'dev_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+                localStorage.setItem(SEED_KEY, seed);
+            }
+            return seed;
+        } catch (e) {
+            return 'pibrisa_default_user';
+        }
+    }
+
+    function obtenerIndiceDelDia(fecha, usuarioClave) {
         const d = fecha instanceof Date ? fecha : new Date();
-        const inicioAnio = new Date(d.getFullYear(), 0, 1);
-        const hoySinHora = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-        const diaDelAnio = Math.floor((hoySinHora - inicioAnio) / 86400000); // 0..365
-        const idx = Math.max(0, diaDelAnio) % MENSAJES.length;
+        const diasEpoch = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+        const total = MENSAJES.length;
+        const semilla = obtenerSemillaUsuarioActual(usuarioClave);
+        const h1 = hashTextoDeterministico('pb_msg_off|' + semilla);
+        const h2 = hashTextoDeterministico('pb_msg_step|' + semilla);
+        const offsetUsuario = h1 % total;
+        const pasoUsuario = PASOS_COPRIMOS_500[h2 % PASOS_COPRIMOS_500.length];
+        const idx = ((offsetUsuario + diasEpoch * pasoUsuario) % total + total) % total;
         return idx;
     }
 
-    function obtenerMensajeDelDia(fecha) {
-        return MENSAJES[obtenerIndiceDelDia(fecha)];
+    function obtenerMensajeDelDia(fechaOUsuario, usuarioClaveOpt) {
+        let fecha = new Date();
+        let usuarioClave = usuarioClaveOpt;
+        if (fechaOUsuario instanceof Date) {
+            fecha = fechaOUsuario;
+        } else if (typeof fechaOUsuario === 'string' || (fechaOUsuario && typeof fechaOUsuario === 'object')) {
+            usuarioClave = fechaOUsuario;
+        }
+        return MENSAJES[obtenerIndiceDelDia(fecha, usuarioClave)];
     }
 
     global.PB_MOTIVACION = {

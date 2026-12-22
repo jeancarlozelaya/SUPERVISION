@@ -27,6 +27,16 @@
         return null;
     }
 
+    function obtenerFbRef() {
+        try {
+            if (global.SUPERVISION_FB) return global.SUPERVISION_FB;
+            if (global.parent && global.parent !== global && global.parent.SUPERVISION_FB) {
+                return global.parent.SUPERVISION_FB;
+            }
+        } catch (e) {}
+        return null;
+    }
+
     function obtenerUsuarioActual() {
         try {
             const auth = obtenerAuthRef();
@@ -215,9 +225,52 @@
         return limpios;
     }
 
+    function obtenerProyectosPermitidosGEAdmin(usuario) {
+        const u = usuario || obtenerUsuarioActual();
+        if (!u || !u.esAdmin) return null;
+        const emailLower = normalizarTexto(u.email).toLowerCase();
+        if (SUPER_ADMIN_EMAILS.includes(emailLower)) return null;
+
+        let perms = null;
+        const fb = obtenerFbRef();
+        if (fb && typeof fb.obtenerPermisosAdminParaUsuario === 'function') {
+            perms = fb.obtenerPermisosAdminParaUsuario(emailLower, 'admin');
+        } else {
+            try {
+                const raw = localStorage.getItem('pibrisa_sup_admin_perms_v1');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    const mapa = (parsed && parsed.data && parsed.data.permisos) || {};
+                    if (emailLower && mapa[emailLower]) {
+                        perms = mapa[emailLower];
+                    }
+                }
+            } catch (e) {}
+        }
+
+        if (!perms || perms.geProyectosTodos !== false) return null;
+        const arr = Array.isArray(perms.geProyectos) ? perms.geProyectos : [];
+        return new Set(arr.map(normalizarClave).filter(Boolean));
+    }
+
+    function perfilPermitidoParaAdminGE(perfil, setPermitidos) {
+        if (!setPermitidos) return true;
+        if (!perfil) return false;
+        const claves = [
+            normalizarClave(perfil.id),
+            normalizarClave(formatearEtiqueta(perfil)),
+            normalizarClave(perfil.proyecto)
+        ].filter(Boolean);
+        return claves.some(c => setPermitidos.has(c));
+    }
+
     function usuarioPuedeVerPerfil(perfil, usuario) {
         const u = usuario || obtenerUsuarioActual();
-        if (u.esAdmin || u.esCapitalHumano) return true;
+        if (u.esCapitalHumano) return true;
+        if (u.esAdmin) {
+            const setPerm = obtenerProyectosPermitidosGEAdmin(u);
+            return perfilPermitidoParaAdminGE(perfil, setPerm);
+        }
         if (!perfil) return false;
         const permitidos = normalizarUsuariosPermitidos(perfil.usuariosPermitidos);
         if (permitidos.length === 0) return false;
@@ -234,7 +287,7 @@
     function listarVisibles() {
         const todos = leerPerfilesLocal();
         const u = obtenerUsuarioActual();
-        if (u.esAdmin || u.esCapitalHumano) return todos;
+        if (u.esCapitalHumano) return todos;
         return todos.filter(p => usuarioPuedeVerPerfil(p, u));
     }
 

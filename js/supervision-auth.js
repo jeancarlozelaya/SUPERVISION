@@ -920,23 +920,34 @@ window.SUPERVISION_AUTH = (function () {
             sesion.isSuperAdmin ||
             (window.SUPERVISION_FB && typeof window.SUPERVISION_FB.esEmailSuperAdmin === 'function' && window.SUPERVISION_FB.esEmailSuperAdmin(sesion.email))
         );
+        const esSuperAdminPrincipal = Boolean(
+            (window.SUPERVISION_FB && typeof window.SUPERVISION_FB.esSuperAdminPrincipal === 'function')
+                ? window.SUPERVISION_FB.esSuperAdminPrincipal(sesion.email)
+                : esSuperAdmin
+        );
         let rosterActual = [];
         let huboCambios = false;
         let confirmarDeleteId = '';
         let confirmarDeleteTimer = null;
         let editingId = '';
+        let tabActiva = 'accesos';
+        let permisosCargados = false;
+        let permisosDirty = false;
+        let mapaPermisosActual = {};
+        let proyectosSupDisponibles = [];
+        let perfilesGeDisponibles = [];
 
         await Swal.fire({
             title: '',
-            width: '740px',
+            width: '760px',
             customClass: { popup: 'pb-swal-sheet' },
             html: `
                 <div class="pb-modal-header">
                     <div class="pb-modal-head-left">
                         <span class="pb-modal-head-icon"><i class="fas fa-users-cog"></i></span>
                         <div>
-                            <h3 class="pb-modal-head-title">Gestionar Accesos</h3>
-                            <p class="pb-modal-head-sub">${esSuperAdmin ? 'Controla nombres, correos autorizados, estados y permisos de administrador' : 'Controla quién tiene acceso autorizado al módulo de supervisión'}</p>
+                            <h3 class="pb-modal-head-title">Accesos y permisos</h3>
+                            <p class="pb-modal-head-sub">${esSuperAdminPrincipal ? 'Administra correos autorizados, roles y permisos detallados de administradores' : 'Controla quién tiene acceso autorizado al módulo de supervisión'}</p>
                         </div>
                     </div>
                     <button type="button" class="pb-modal-close-btn" data-pb-close aria-label="Cerrar">
@@ -945,42 +956,85 @@ window.SUPERVISION_AUTH = (function () {
                 </div>
 
                 <div class="pb-modal-body">
-                    <div class="pb-sup-section-card">
-                        <div class="pb-sup-kicker">Agregar acceso autorizado</div>
-                        <div class="pb-sup-grid-2">
-                            <input id="pbNewSupNombre" class="pb-sup-input" type="text" maxlength="80" placeholder="Nombre completo">
-                            <input id="pbNewSupEmail" class="pb-sup-input" type="email" maxlength="120" placeholder="Correo (ej. usuario@grupomacdel.com)">
-                        </div>
-                        <div class="pb-sup-grid-pass">
-                            <div class="pb-sup-pwd-box">
-                                <input id="pbNewSupPass" class="pb-sup-input" type="password" maxlength="64" placeholder="Contraseña inicial (opcional, mín. 6 car.)">
-                                <button type="button" id="pbToggleNewSupPass" class="pb-sup-eye-btn" aria-label="Mostrar contraseña">
-                                    <i class="fas fa-eye"></i>
-                                </button>
+                    ${esSuperAdminPrincipal ? `
+                    <div class="pb-modal-tabs" role="tablist" aria-label="Secciones de accesos">
+                        <button type="button" class="pb-modal-tab is-active" id="pbTabSupAccesos" role="tab" aria-selected="true" data-sup-tab="accesos">
+                            <i class="fas fa-users"></i><span>Accesos autorizados</span>
+                        </button>
+                        <button type="button" class="pb-modal-tab" id="pbTabSupPermisos" role="tab" aria-selected="false" data-sup-tab="permisos">
+                            <i class="fas fa-user-shield"></i><span>Permisos de administradores</span>
+                        </button>
+                    </div>` : ''}
+
+                    <div id="pbPanelSupAccesos">
+                        <div class="pb-sup-toolbar">
+                            <div class="pb-sup-toolbar-meta">
+                                <span class="pb-sup-kicker" style="margin:0;">Accesos y correos autorizados</span>
+                                <span id="pbGestSupCount" class="pb-sup-list-count">Cargando...</span>
                             </div>
-                            <button type="button" id="pbBtnAddSup" class="pb-sup-btn-primary">
+                            <button type="button" id="pbBtnToggleAddSup" class="pb-sup-btn-primary pb-sup-btn-sm">
                                 <i class="fas fa-user-plus"></i>
-                                <span>Agregar</span>
+                                <span>Agregar acceso</span>
                             </button>
                         </div>
-                        <div class="pb-sup-hint">
-                            Solo los correos registrados aquí pueden entrar. Si defines una contraseña inicial, el usuario entra directo y luego puede cambiarla.
+
+                        <div id="pbAddSupWrap" class="pb-sup-section-card" style="display:none;">
+                            <div class="pb-sup-form-head">
+                                <span class="pb-sup-kicker" style="margin:0;">Nuevo acceso autorizado</span>
+                                <button type="button" id="pbBtnCancelAddSup" class="pb-sup-link-btn" style="color:var(--sup-text-muted);">
+                                    <i class="fas fa-times" style="margin-right:4px;"></i>Cancelar
+                                </button>
+                            </div>
+                            <div class="pb-sup-grid-2">
+                                <input id="pbNewSupNombre" class="pb-sup-input" type="text" maxlength="80" placeholder="Nombre completo">
+                                <input id="pbNewSupEmail" class="pb-sup-input" type="email" maxlength="120" placeholder="Correo (ej. usuario@grupomacdel.com)">
+                            </div>
+                            <div class="pb-sup-grid-pass">
+                                <div class="pb-sup-pwd-box">
+                                    <input id="pbNewSupPass" class="pb-sup-input" type="password" maxlength="64" placeholder="Contraseña inicial (opcional, mín. 6 car.)">
+                                    <button type="button" id="pbToggleNewSupPass" class="pb-sup-eye-btn" aria-label="Mostrar contraseña">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                </div>
+                                <button type="button" id="pbBtnAddSup" class="pb-sup-btn-primary">
+                                    <i class="fas fa-check"></i>
+                                    <span>Guardar</span>
+                                </button>
+                            </div>
+                            <div class="pb-sup-hint">
+                                Solo los correos registrados aquí pueden entrar. Si defines una contraseña inicial, el usuario entra directo y luego puede cambiarla.
+                            </div>
                         </div>
-                    </div>
 
-                    <div id="pbGestSupMsg" class="pb-sup-alert" role="status"></div>
+                        <div id="pbGestSupMsg" class="pb-sup-alert" role="status"></div>
 
-                    <div class="pb-sup-list-head">
-                        <span class="pb-sup-kicker" style="margin:0;">Accesos y correos autorizados</span>
-                        <span id="pbGestSupCount" class="pb-sup-list-count">Cargando...</span>
-                    </div>
-
-                    <div id="pbGestSupLista" class="pb-sup-list">
-                        <div class="pb-sup-state-msg">
-                            <i class="fas fa-spinner fa-spin" style="margin-right:6px;"></i>Por favor espera un momento...
+                        <div id="pbGestSupLista" class="pb-sup-list">
+                            <div class="pb-sup-state-msg">
+                                <i class="fas fa-spinner fa-spin" style="margin-right:6px;"></i>Por favor espera un momento...
+                            </div>
                         </div>
+                        <input type="file" id="pbAdminUserPhotoInput" accept="image/*" style="display:none;">
                     </div>
-                    <input type="file" id="pbAdminUserPhotoInput" accept="image/*" style="display:none;">
+
+                    ${esSuperAdminPrincipal ? `
+                    <div id="pbPanelSupPermisos" style="display:none;">
+                        <div class="pb-perm-note">
+                            <i class="fas fa-shield-halved" style="color:var(--sup-brand);margin-right:6px;"></i>
+                            Tu perfil principal siempre mantiene acceso total. Configura qué módulos y qué proyectos puede ver cada administrador.
+                        </div>
+                        <div id="pbPermAdminsMsg" class="pb-sup-alert" role="status"></div>
+                        <div id="pbPermAdminsLista" class="pb-perm-list">
+                            <div class="pb-sup-state-msg">
+                                <i class="fas fa-spinner fa-spin" style="margin-right:6px;"></i>Cargando administradores y proyectos...
+                            </div>
+                        </div>
+                        <div class="pb-perm-footer" id="pbPermAdminsFooter" style="display:none;">
+                            <button type="button" id="pbBtnSaveAdminPerms" class="pb-sup-btn-primary">
+                                <i class="fas fa-save"></i>
+                                <span>Guardar permisos</span>
+                            </button>
+                        </div>
+                    </div>` : ''}
                 </div>
             `,
             showConfirmButton: false,
@@ -989,16 +1043,357 @@ window.SUPERVISION_AUTH = (function () {
                 const msgEl = document.getElementById('pbGestSupMsg');
                 const listaEl = document.getElementById('pbGestSupLista');
                 const countEl = document.getElementById('pbGestSupCount');
+                const addWrapEl = document.getElementById('pbAddSupWrap');
+                const btnToggleAdd = document.getElementById('pbBtnToggleAddSup');
+                const btnCancelAdd = document.getElementById('pbBtnCancelAddSup');
                 const inputNombre = document.getElementById('pbNewSupNombre');
                 const inputEmail = document.getElementById('pbNewSupEmail');
                 const inputPass = document.getElementById('pbNewSupPass');
                 const btnToggleNewPass = document.getElementById('pbToggleNewSupPass');
                 const btnAdd = document.getElementById('pbBtnAddSup');
                 const inputFotoEquipo = document.getElementById('pbAdminUserPhotoInput');
+                const panelAccesos = document.getElementById('pbPanelSupAccesos');
+                const panelPermisos = document.getElementById('pbPanelSupPermisos');
+                const permMsgEl = document.getElementById('pbPermAdminsMsg');
+                const permListaEl = document.getElementById('pbPermAdminsLista');
+                const permFooterEl = document.getElementById('pbPermAdminsFooter');
+                const btnSavePerms = document.getElementById('pbBtnSaveAdminPerms');
                 let photoTarget = null;
                 let subiendoFotoId = '';
 
                 document.querySelector('[data-pb-close]')?.addEventListener('click', () => Swal.close());
+
+                function setAddSupVisible(mostrar) {
+                    if (!addWrapEl) return;
+                    addWrapEl.style.display = mostrar ? 'block' : 'none';
+                    if (btnToggleAdd) {
+                        btnToggleAdd.innerHTML = mostrar
+                            ? '<i class="fas fa-minus"></i><span>Ocultar</span>'
+                            : '<i class="fas fa-user-plus"></i><span>Agregar acceso</span>';
+                    }
+                    if (mostrar) {
+                        setTimeout(() => inputNombre?.focus(), 40);
+                    }
+                }
+
+                btnToggleAdd?.addEventListener('click', () => {
+                    const visible = addWrapEl && addWrapEl.style.display !== 'none';
+                    setAddSupVisible(!visible);
+                });
+                btnCancelAdd?.addEventListener('click', () => setAddSupVisible(false));
+
+                function mostrarPermMsg(texto, tipo = 'ok') {
+                    if (!permMsgEl) return;
+                    permMsgEl.textContent = texto;
+                    permMsgEl.style.display = 'block';
+                    permMsgEl.classList.remove('is-ok', 'is-err');
+                    permMsgEl.classList.add(tipo === 'err' ? 'is-err' : 'is-ok');
+                }
+                function ocultarPermMsg() {
+                    if (!permMsgEl) return;
+                    permMsgEl.style.display = 'none';
+                    permMsgEl.classList.remove('is-ok', 'is-err');
+                }
+
+                const normCmp = (v) => String(v || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+                function actualizarContadorChecks(scopeBox) {
+                    if (!scopeBox) return;
+                    const cntEl = scopeBox.querySelector('[data-scope-count]');
+                    const checks = scopeBox.querySelectorAll('input[type="checkbox"][data-proj-val]');
+                    let marcados = 0;
+                    checks.forEach((c) => { if (c.checked) marcados++; });
+                    if (cntEl) {
+                        cntEl.textContent = marcados === 0
+                            ? 'Ninguno seleccionado'
+                            : `${marcados} seleccionado${marcados === 1 ? '' : 's'} de ${checks.length}`;
+                    }
+                }
+
+                function construirBloqueAlcance(idx, tipo, titulo, icono, todosFlag, seleccionadosArr, opcionesDisponibles) {
+                    const selNorm = new Set((Array.isArray(seleccionadosArr) ? seleccionadosArr : []).map(normCmp));
+                    const opcionesFinal = [];
+                    const vistos = new Set();
+                    (opcionesDisponibles || []).forEach((item) => {
+                        const val = typeof item === 'string' ? item : (item.etiqueta || item.proyecto || item.id || '');
+                        const clean = String(val || '').trim();
+                        if (!clean) return;
+                        const k = normCmp(clean);
+                        if (vistos.has(k)) return;
+                        vistos.add(k);
+                        opcionesFinal.push(clean);
+                    });
+                    (Array.isArray(seleccionadosArr) ? seleccionadosArr : []).forEach((s) => {
+                        const clean = String(s || '').trim();
+                        if (!clean) return;
+                        const k = normCmp(clean);
+                        if (vistos.has(k)) return;
+                        vistos.add(k);
+                        opcionesFinal.push(clean);
+                    });
+
+                    const marcadosIni = opcionesFinal.filter((o) => selNorm.has(normCmp(o))).length;
+                    const checksHtml = opcionesFinal.length === 0
+                        ? '<div style="font-size:0.74rem;color:var(--sup-text-muted);padding:4px 2px;">No hay proyectos registrados todavía.</div>'
+                        : opcionesFinal.map((op) => {
+                            const checked = selNorm.has(normCmp(op)) ? 'checked' : '';
+                            const opEsc = escapeHtml(op);
+                            return `
+                                <label class="pb-perm-proj-item" title="${opEsc}">
+                                    <input type="checkbox" data-proj-val="${opEsc}" ${checked}>
+                                    <span>${opEsc}</span>
+                                </label>
+                            `;
+                        }).join('');
+
+                    return `
+                        <div class="pb-perm-scope-box" data-scope-type="${tipo}" data-scope-mode="${todosFlag ? 'all' : 'custom'}">
+                            <div class="pb-perm-scope-head">
+                                <span class="pb-perm-scope-label">
+                                    <i class="fas ${icono}" style="color:var(--sup-brand);"></i>
+                                    <span>${titulo}</span>
+                                </span>
+                                <div class="pb-perm-scope-seg" role="group">
+                                    <button type="button" class="pb-perm-scope-btn ${todosFlag ? 'is-active' : ''}" data-scope-btn="all">Todos</button>
+                                    <button type="button" class="pb-perm-scope-btn ${!todosFlag ? 'is-active' : ''}" data-scope-btn="custom">Solo ciertos</button>
+                                </div>
+                            </div>
+                            <div class="pb-perm-proj-panel" style="display:${todosFlag ? 'none' : 'block'};">
+                                <div class="pb-perm-proj-bar">
+                                    <span data-scope-count>${marcadosIni === 0 ? 'Ninguno seleccionado' : `${marcadosIni} seleccionado${marcadosIni === 1 ? '' : 's'} de ${opcionesFinal.length}`}</span>
+                                    ${opcionesFinal.length > 0 ? `
+                                    <span class="pb-perm-proj-actions">
+                                        <button type="button" class="pb-perm-mini-link" data-scope-pick="all">Marcar todos</button>
+                                        <span>·</span>
+                                        <button type="button" class="pb-perm-mini-link" data-scope-pick="none">Limpiar</button>
+                                    </span>` : ''}
+                                </div>
+                                <div class="pb-perm-proj-grid">${checksHtml}</div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                async function cargarTabPermisos(forzar = false) {
+                    if (!esSuperAdminPrincipal || !permListaEl || !window.SUPERVISION_FB) return;
+                    if (permisosCargados && !permisosDirty && !forzar) return;
+                    ocultarPermMsg();
+                    permListaEl.innerHTML = '<div class="pb-sup-state-msg"><i class="fas fa-spinner fa-spin" style="margin-right:6px;"></i>Cargando administradores y proyectos...</div>';
+                    if (permFooterEl) permFooterEl.style.display = 'none';
+
+                    try {
+                        const [admins, permsData, , gePerfiles] = await Promise.all([
+                            window.SUPERVISION_FB.listarAdministradoresDelegables(),
+                            window.SUPERVISION_FB.obtenerPermisosAdmins(true),
+                            typeof window.SUPERVISION_FB.sincronizarConfigCatalogos === 'function'
+                                ? window.SUPERVISION_FB.sincronizarConfigCatalogos(false).catch(() => null)
+                                : Promise.resolve(null),
+                            typeof window.SUPERVISION_FB.listarPerfilesGEParaPermisos === 'function'
+                                ? window.SUPERVISION_FB.listarPerfilesGEParaPermisos().catch(() => [])
+                                : Promise.resolve([])
+                        ]);
+
+                        mapaPermisosActual = (permsData && permsData.permisos) ? { ...permsData.permisos } : {};
+                        const cfgProys = (window.SUPERVISION_CATALOGOS && window.SUPERVISION_CATALOGOS.CONFIG_PROYECTOS && window.SUPERVISION_CATALOGOS.CONFIG_PROYECTOS.proyectos) || {};
+                        proyectosSupDisponibles = Object.keys(cfgProys).sort((a, b) => a.localeCompare(b, 'es'));
+                        perfilesGeDisponibles = Array.isArray(gePerfiles) ? gePerfiles : [];
+                        permisosCargados = true;
+                        permisosDirty = false;
+
+                        if (!admins.length) {
+                            permListaEl.innerHTML = '<div class="pb-sup-state-msg">No hay otros administradores registrados. Puedes asignar el rol Administrador desde la pestaña <strong>Accesos autorizados</strong>.</div>';
+                            return;
+                        }
+
+                        permListaEl.innerHTML = admins.map((adm, idx) => {
+                            const rawP = mapaPermisosActual[adm.email] || {};
+                            const p = {
+                                adminTab: Boolean(rawP.adminTab),
+                                firebaseTab: Boolean(rawP.firebaseTab),
+                                editorConfig: Boolean(rawP.editorConfig),
+                                supProyectosTodos: rawP.supProyectosTodos !== false,
+                                supProyectos: Array.isArray(rawP.supProyectos) ? rawP.supProyectos : [],
+                                geProyectosTodos: rawP.geProyectosTodos !== false,
+                                geProyectos: Array.isArray(rawP.geProyectos) ? rawP.geProyectos : []
+                            };
+                            const nomEsc = escapeHtml(adm.nombre);
+                            const emEsc = escapeHtml(adm.email);
+                            const ini = escapeHtml(obtenerInicialesSup(adm.nombre || adm.email));
+                            const fotoUrl = normalizarUrlFotoPerfil(adm.photoUrl || obtenerFotoSupervisor(adm.nombre) || '');
+                            const avatarHtml = fotoUrl
+                                ? `<img src="${escapeHtml(fotoUrl)}" alt="${nomEsc}" referrerpolicy="no-referrer">`
+                                : ini;
+                            const estadoBadge = adm.estado && adm.estado !== 'Activo'
+                                ? ' <span style="font-size:0.7rem;color:var(--sup-danger);font-weight:700;">(Inactivo)</span>'
+                                : '';
+
+                            return `
+                                <div class="pb-perm-card" data-perm-email="${emEsc}">
+                                    <div class="pb-perm-head">
+                                        <span class="pb-perm-avatar">${avatarHtml}</span>
+                                        <div class="pb-perm-meta">
+                                            <div class="pb-perm-name">${nomEsc}${estadoBadge}</div>
+                                            <div class="pb-perm-email">${emEsc}</div>
+                                        </div>
+                                    </div>
+                                    <div class="pb-perm-toggles">
+                                        <div class="pb-perm-toggle-row">
+                                            <div class="pb-perm-toggle-copy">
+                                                <div class="pb-perm-toggle-title">Pestaña Admin y Geocerca</div>
+                                                <div class="pb-perm-toggle-sub">Control de Geocerca (Menú y Revisión), Accesos, Clientes y CH</div>
+                                            </div>
+                                            <label class="pb-perm-switch" aria-label="Pestaña Admin para ${nomEsc}">
+                                                <input type="checkbox" data-perm-key="adminTab" ${p.adminTab ? 'checked' : ''}>
+                                                <span class="pb-perm-switch-track"></span>
+                                                <span class="pb-perm-switch-knob"></span>
+                                            </label>
+                                        </div>
+                                        <div class="pb-perm-toggle-row">
+                                            <div class="pb-perm-toggle-copy">
+                                                <div class="pb-perm-toggle-title">Pestaña Firebase</div>
+                                                <div class="pb-perm-toggle-sub">Consulta del consumo diario del equipo</div>
+                                            </div>
+                                            <label class="pb-perm-switch" aria-label="Pestaña Firebase para ${nomEsc}">
+                                                <input type="checkbox" data-perm-key="firebaseTab" ${p.firebaseTab ? 'checked' : ''}>
+                                                <span class="pb-perm-switch-track"></span>
+                                                <span class="pb-perm-switch-knob"></span>
+                                            </label>
+                                        </div>
+                                        <div class="pb-perm-toggle-row">
+                                            <div class="pb-perm-toggle-copy">
+                                                <div class="pb-perm-toggle-title">Editor de Configuración</div>
+                                                <div class="pb-perm-toggle-sub">Edición de proyectos, preguntas y geocercas</div>
+                                            </div>
+                                            <label class="pb-perm-switch" aria-label="Editor de Configuración para ${nomEsc}">
+                                                <input type="checkbox" data-perm-key="editorConfig" ${p.editorConfig ? 'checked' : ''}>
+                                                <span class="pb-perm-switch-track"></span>
+                                                <span class="pb-perm-switch-knob"></span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="pb-perm-scopes">
+                                        ${construirBloqueAlcance(idx, 'sup', 'Hallazgos y Revisión de Supervisiones', 'fa-clipboard-check', p.supProyectosTodos, p.supProyectos, proyectosSupDisponibles)}
+                                        ${construirBloqueAlcance(idx, 'ge', 'Gestión de Empleados', 'fa-id-badge', p.geProyectosTodos, p.geProyectos, perfilesGeDisponibles)}
+                                    </div>
+                                </div>
+                            `;
+                        }).join('');
+
+                        if (permFooterEl) permFooterEl.style.display = 'flex';
+                    } catch (err) {
+                        console.error('Error cargando permisos de administradores:', err);
+                        permListaEl.innerHTML = `<div class="pb-sup-state-msg is-err">${escapeHtml(err?.message || 'No se pudieron cargar los permisos.')}</div>`;
+                    }
+                }
+
+                if (esSuperAdminPrincipal) {
+                    document.querySelectorAll('[data-sup-tab]').forEach((tabBtn) => {
+                        tabBtn.addEventListener('click', () => {
+                            const nextTab = tabBtn.getAttribute('data-sup-tab') || 'accesos';
+                            if (nextTab === tabActiva) return;
+                            tabActiva = nextTab;
+                            document.querySelectorAll('[data-sup-tab]').forEach((b) => {
+                                const act = b.getAttribute('data-sup-tab') === tabActiva;
+                                b.classList.toggle('is-active', act);
+                                b.setAttribute('aria-selected', act ? 'true' : 'false');
+                            });
+                            if (panelAccesos) panelAccesos.style.display = tabActiva === 'accesos' ? 'block' : 'none';
+                            if (panelPermisos) panelPermisos.style.display = tabActiva === 'permisos' ? 'block' : 'none';
+                            if (tabActiva === 'permisos') {
+                                cargarTabPermisos(false);
+                            }
+                        });
+                    });
+
+                    permListaEl?.addEventListener('click', (ev) => {
+                        const scopeBtn = ev.target.closest('[data-scope-btn]');
+                        if (scopeBtn) {
+                            const box = scopeBtn.closest('.pb-perm-scope-box');
+                            if (!box) return;
+                            const mode = scopeBtn.getAttribute('data-scope-btn') === 'custom' ? 'custom' : 'all';
+                            box.setAttribute('data-scope-mode', mode);
+                            box.querySelectorAll('[data-scope-btn]').forEach((b) => {
+                                b.classList.toggle('is-active', b.getAttribute('data-scope-btn') === mode);
+                            });
+                            const panel = box.querySelector('.pb-perm-proj-panel');
+                            if (panel) panel.style.display = mode === 'custom' ? 'block' : 'none';
+                            ocultarPermMsg();
+                            return;
+                        }
+                        const pickBtn = ev.target.closest('[data-scope-pick]');
+                        if (pickBtn) {
+                            const box = pickBtn.closest('.pb-perm-scope-box');
+                            if (!box) return;
+                            const marcar = pickBtn.getAttribute('data-scope-pick') === 'all';
+                            box.querySelectorAll('input[type="checkbox"][data-proj-val]').forEach((chk) => {
+                                chk.checked = marcar;
+                            });
+                            actualizarContadorChecks(box);
+                            ocultarPermMsg();
+                        }
+                    });
+
+                    permListaEl?.addEventListener('change', (ev) => {
+                        const chk = ev.target.closest('input[type="checkbox"][data-proj-val]');
+                        if (chk) {
+                            actualizarContadorChecks(chk.closest('.pb-perm-scope-box'));
+                            ocultarPermMsg();
+                        }
+                    });
+
+                    btnSavePerms?.addEventListener('click', async () => {
+                        ocultarPermMsg();
+                        const nuevoMapa = { ...mapaPermisosActual };
+                        const cards = permListaEl?.querySelectorAll('.pb-perm-card[data-perm-email]') || [];
+                        cards.forEach((card) => {
+                            const em = String(card.getAttribute('data-perm-email') || '').trim().toLowerCase();
+                            if (!em) return;
+                            const supBox = card.querySelector('.pb-perm-scope-box[data-scope-type="sup"]');
+                            const geBox = card.querySelector('.pb-perm-scope-box[data-scope-type="ge"]');
+                            const supTodos = !supBox || supBox.getAttribute('data-scope-mode') !== 'custom';
+                            const geTodos = !geBox || geBox.getAttribute('data-scope-mode') !== 'custom';
+                            const supProys = [];
+                            const geProys = [];
+                            if (supBox) {
+                                supBox.querySelectorAll('input[type="checkbox"][data-proj-val]:checked').forEach((c) => {
+                                    const v = String(c.getAttribute('data-proj-val') || '').trim();
+                                    if (v) supProys.push(v);
+                                });
+                            }
+                            if (geBox) {
+                                geBox.querySelectorAll('input[type="checkbox"][data-proj-val]:checked').forEach((c) => {
+                                    const v = String(c.getAttribute('data-proj-val') || '').trim();
+                                    if (v) geProys.push(v);
+                                });
+                            }
+                            nuevoMapa[em] = {
+                                adminTab: Boolean(card.querySelector('input[data-perm-key="adminTab"]')?.checked),
+                                firebaseTab: Boolean(card.querySelector('input[data-perm-key="firebaseTab"]')?.checked),
+                                editorConfig: Boolean(card.querySelector('input[data-perm-key="editorConfig"]')?.checked),
+                                supProyectosTodos: supTodos,
+                                supProyectos: supProys,
+                                geProyectosTodos: geTodos,
+                                geProyectos: geProys
+                            };
+                        });
+
+                        btnSavePerms.disabled = true;
+                        const origHtml = btnSavePerms.innerHTML;
+                        btnSavePerms.innerHTML = '<i class="fas fa-spinner fa-spin"></i><span>Guardando...</span>';
+                        try {
+                            const actor = sesion.displayName || sesion.email || 'Jeancarlo Zelaya';
+                            await window.SUPERVISION_FB.guardarPermisosAdmins(nuevoMapa, actor);
+                            mapaPermisosActual = { ...nuevoMapa };
+                            mostrarPermMsg('Permisos de administradores guardados correctamente.', 'ok');
+                        } catch (err) {
+                            console.error('Error guardando permisos:', err);
+                            mostrarPermMsg(err?.message || 'No se pudieron guardar los permisos.', 'err');
+                        } finally {
+                            btnSavePerms.disabled = false;
+                            btnSavePerms.innerHTML = origHtml;
+                        }
+                    });
+                }
 
                 btnToggleNewPass?.addEventListener('click', () => {
                     if (!inputPass) return;
@@ -1210,6 +1605,7 @@ window.SUPERVISION_AUTH = (function () {
                         inputNombre.value = '';
                         inputEmail.value = '';
                         if (inputPass) inputPass.value = '';
+                        setAddSupVisible(false);
                         renderLista();
                         if (data.provision && data.provision.created) {
                             mostrarMsg(`Supervisor "${nombre}" agregado con acceso y contraseña inicial listos.`, 'ok');
@@ -1429,11 +1825,12 @@ window.SUPERVISION_AUTH = (function () {
                         try {
                             const data = await cambiarRolSupervisorAPI({ id, nombre, email, rol: nextRol, linkedUid });
                             rosterActual = data.supervisores || [];
+                            permisosDirty = true;
                             confirmarDeleteId = '';
                             renderLista();
                             mostrarMsg(
                                 nextRol === 'admin'
-                                    ? `${nombre} ahora tiene acceso de Administrador (sin permiso para nombrar otros administradores).`
+                                    ? `${nombre} ahora tiene acceso de Administrador. Puedes ajustar sus módulos y proyectos en la pestaña "Permisos de administradores".`
                                     : `${nombre} volvió a acceso normal de Supervisor.`,
                                 'ok'
                             );
@@ -1592,8 +1989,24 @@ window.SUPERVISION_AUTH = (function () {
                 </div>
 
                 <div class="pb-modal-body">
-                    <div class="pb-sup-section-card">
-                        <div class="pb-sup-kicker">Agregar cliente autorizado</div>
+                    <div class="pb-sup-toolbar">
+                        <div class="pb-sup-toolbar-meta">
+                            <span class="pb-sup-kicker" style="margin:0;">Clientes con acceso configurado</span>
+                            <span id="pbGestCliCount" class="pb-sup-list-count">Cargando...</span>
+                        </div>
+                        <button type="button" id="pbBtnToggleAddCli" class="pb-sup-btn-primary pb-sup-btn-sm">
+                            <i class="fas fa-user-plus"></i>
+                            <span>Agregar cliente</span>
+                        </button>
+                    </div>
+
+                    <div id="pbAddCliWrap" class="pb-sup-section-card" style="display:none;">
+                        <div class="pb-sup-form-head">
+                            <span class="pb-sup-kicker" style="margin:0;">Nuevo cliente autorizado</span>
+                            <button type="button" id="pbBtnCancelAddCli" class="pb-sup-link-btn" style="color:var(--sup-text-muted);">
+                                <i class="fas fa-times" style="margin-right:4px;"></i>Cancelar
+                            </button>
+                        </div>
                         <div class="pb-sup-grid-2">
                             <input id="pbNewCliNombre" class="pb-sup-input" type="text" maxlength="80" placeholder="Nombre del contacto *">
                             <input id="pbNewCliEmpresa" class="pb-sup-input" type="text" maxlength="100" placeholder="Empresa / Cliente (opcional)">
@@ -1614,8 +2027,8 @@ window.SUPERVISION_AUTH = (function () {
                         <div class="pb-sup-grid-pass" style="margin-top:8px;">
                             <select id="pbNewCliSub" class="pb-sup-input" disabled></select>
                             <button type="button" id="pbBtnAddCli" class="pb-sup-btn-primary">
-                                <i class="fas fa-user-plus"></i>
-                                <span>Agregar cliente</span>
+                                <i class="fas fa-check"></i>
+                                <span>Guardar cliente</span>
                             </button>
                         </div>
                         <div class="pb-sup-hint">
@@ -1624,11 +2037,6 @@ window.SUPERVISION_AUTH = (function () {
                     </div>
 
                     <div id="pbGestCliMsg" class="pb-sup-alert" role="status"></div>
-
-                    <div class="pb-sup-list-head">
-                        <span class="pb-sup-kicker" style="margin:0;">Clientes con acceso configurado</span>
-                        <span id="pbGestCliCount" class="pb-sup-list-count">Cargando...</span>
-                    </div>
 
                     <div id="pbGestCliLista" class="pb-sup-list">
                         <div class="pb-sup-state-msg">
@@ -1643,6 +2051,9 @@ window.SUPERVISION_AUTH = (function () {
                 const msgEl = document.getElementById('pbGestCliMsg');
                 const listaEl = document.getElementById('pbGestCliLista');
                 const countEl = document.getElementById('pbGestCliCount');
+                const addCliWrap = document.getElementById('pbAddCliWrap');
+                const btnToggleAddCli = document.getElementById('pbBtnToggleAddCli');
+                const btnCancelAddCli = document.getElementById('pbBtnCancelAddCli');
                 const inpNombre = document.getElementById('pbNewCliNombre');
                 const inpEmpresa = document.getElementById('pbNewCliEmpresa');
                 const inpEmail = document.getElementById('pbNewCliEmail');
@@ -1654,6 +2065,23 @@ window.SUPERVISION_AUTH = (function () {
                 const btnTogglePass = document.getElementById('pbToggleNewCliPass');
 
                 document.querySelector('[data-pb-close]')?.addEventListener('click', () => Swal.close());
+
+                function setAddCliVisible(mostrar) {
+                    if (!addCliWrap) return;
+                    addCliWrap.style.display = mostrar ? 'block' : 'none';
+                    if (btnToggleAddCli) {
+                        btnToggleAddCli.innerHTML = mostrar
+                            ? '<i class="fas fa-minus"></i><span>Ocultar</span>'
+                            : '<i class="fas fa-user-plus"></i><span>Agregar cliente</span>';
+                    }
+                    if (mostrar) setTimeout(() => inpNombre?.focus(), 40);
+                }
+
+                btnToggleAddCli?.addEventListener('click', () => {
+                    const visible = addCliWrap && addCliWrap.style.display !== 'none';
+                    setAddCliVisible(!visible);
+                });
+                btnCancelAddCli?.addEventListener('click', () => setAddCliVisible(false));
 
                 llenarSelectProyectos(selProy, '');
                 llenarSelectUbicaciones(selUbic, selSub, '', '', '');
@@ -1866,6 +2294,7 @@ window.SUPERVISION_AUTH = (function () {
                         inpPass.value = '';
                         selProy.value = '';
                         llenarSelectUbicaciones(selUbic, selSub, '', '', '');
+                        setAddCliVisible(false);
                         renderLista();
                         if (res.provision && res.provision.created) {
                             mostrarMsg(`Cliente "${nombre}" creado. Ya puede ingresar al Portal de Clientes con su correo y contraseña.`, 'ok');
@@ -2061,8 +2490,24 @@ window.SUPERVISION_AUTH = (function () {
                 </div>
 
                 <div class="pb-modal-body">
-                    <div class="pb-sup-section-card">
-                        <div class="pb-sup-kicker">Agregar usuario de Capital Humano</div>
+                    <div class="pb-sup-toolbar">
+                        <div class="pb-sup-toolbar-meta">
+                            <span class="pb-sup-kicker" style="margin:0;">Usuarios de Capital Humano configurados</span>
+                            <span id="pbGestChCount" class="pb-sup-list-count">Cargando...</span>
+                        </div>
+                        <button type="button" id="pbBtnToggleAddCh" class="pb-sup-btn-primary pb-sup-btn-sm">
+                            <i class="fas fa-user-plus"></i>
+                            <span>Agregar usuario</span>
+                        </button>
+                    </div>
+
+                    <div id="pbAddChWrap" class="pb-sup-section-card" style="display:none;">
+                        <div class="pb-sup-form-head">
+                            <span class="pb-sup-kicker" style="margin:0;">Nuevo usuario de Capital Humano</span>
+                            <button type="button" id="pbBtnCancelAddCh" class="pb-sup-link-btn" style="color:var(--sup-text-muted);">
+                                <i class="fas fa-times" style="margin-right:4px;"></i>Cancelar
+                            </button>
+                        </div>
                         <div class="pb-sup-grid-2">
                             <input id="pbNewChNombre" class="pb-sup-input" type="text" maxlength="80" placeholder="Nombre completo *">
                             <input id="pbNewChPuesto" class="pb-sup-input" type="text" maxlength="100" placeholder="Cargo o departamento (opcional)">
@@ -2076,10 +2521,11 @@ window.SUPERVISION_AUTH = (function () {
                                 </button>
                             </div>
                         </div>
-                        <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+                        <div class="pb-sup-form-actions">
+                            <button type="button" id="pbBtnCancelAddCh2" class="pb-sup-btn-ghost">Cancelar</button>
                             <button type="button" id="pbBtnAddCh" class="pb-sup-btn-primary">
-                                <i class="fas fa-user-plus"></i>
-                                <span>Agregar usuario</span>
+                                <i class="fas fa-check"></i>
+                                <span>Guardar usuario</span>
                             </button>
                         </div>
                         <div class="pb-sup-hint">
@@ -2088,11 +2534,6 @@ window.SUPERVISION_AUTH = (function () {
                     </div>
 
                     <div id="pbGestChMsg" class="pb-sup-alert" role="status"></div>
-
-                    <div class="pb-sup-list-head">
-                        <span class="pb-sup-kicker" style="margin:0;">Usuarios de Capital Humano configurados</span>
-                        <span id="pbGestChCount" class="pb-sup-list-count">Cargando...</span>
-                    </div>
 
                     <div id="pbGestChLista" class="pb-sup-list">
                         <div class="pb-sup-state-msg">
@@ -2108,6 +2549,10 @@ window.SUPERVISION_AUTH = (function () {
                 const popup = Swal.getPopup();
                 popup?.querySelector('[data-pb-close]')?.addEventListener('click', () => Swal.close());
 
+                const addChWrap = document.getElementById('pbAddChWrap');
+                const btnToggleAddCh = document.getElementById('pbBtnToggleAddCh');
+                const btnCancelAddCh = document.getElementById('pbBtnCancelAddCh');
+                const btnCancelAddCh2 = document.getElementById('pbBtnCancelAddCh2');
                 const inpNombre = document.getElementById('pbNewChNombre');
                 const inpPuesto = document.getElementById('pbNewChPuesto');
                 const inpEmail = document.getElementById('pbNewChEmail');
@@ -2117,6 +2562,24 @@ window.SUPERVISION_AUTH = (function () {
                 const msgEl = document.getElementById('pbGestChMsg');
                 const listaEl = document.getElementById('pbGestChLista');
                 const countEl = document.getElementById('pbGestChCount');
+
+                function setAddChVisible(mostrar) {
+                    if (!addChWrap) return;
+                    addChWrap.style.display = mostrar ? 'block' : 'none';
+                    if (btnToggleAddCh) {
+                        btnToggleAddCh.innerHTML = mostrar
+                            ? '<i class="fas fa-minus"></i><span>Ocultar</span>'
+                            : '<i class="fas fa-user-plus"></i><span>Agregar usuario</span>';
+                    }
+                    if (mostrar) setTimeout(() => inpNombre?.focus(), 40);
+                }
+
+                btnToggleAddCh?.addEventListener('click', () => {
+                    const visible = addChWrap && addChWrap.style.display !== 'none';
+                    setAddChVisible(!visible);
+                });
+                btnCancelAddCh?.addEventListener('click', () => setAddChVisible(false));
+                btnCancelAddCh2?.addEventListener('click', () => setAddChVisible(false));
 
                 btnTogglePass?.addEventListener('click', () => {
                     if (!inpPass) return;
@@ -2275,13 +2738,14 @@ window.SUPERVISION_AUTH = (function () {
                         if (inpPuesto) inpPuesto.value = '';
                         if (inpEmail) inpEmail.value = '';
                         if (inpPass) inpPass.value = '';
+                        setAddChVisible(false);
                         renderLista();
                         mostrarMsg(`Usuario "${nombre}" agregado a Capital Humano. Ya puede ingresar con su correo y contraseña.`, 'ok');
                     } catch (err) {
                         mostrarMsg(err?.message || 'No se pudo agregar el usuario.', 'err');
                     } finally {
                         btnAdd.disabled = false;
-                        btnAdd.innerHTML = '<i class="fas fa-user-plus"></i><span>Agregar usuario</span>';
+                        btnAdd.innerHTML = '<i class="fas fa-check"></i><span>Guardar usuario</span>';
                     }
                 });
 

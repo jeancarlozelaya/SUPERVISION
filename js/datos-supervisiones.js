@@ -414,14 +414,36 @@
             }
         }
 
+        function normalizarProyectoClaveDash(v) {
+            return String(v || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        }
+
+        function obtenerProyectosPermitidosAdminSup() {
+            if (!modoAdmin || !sesionActual || esJeancarloSuperAdmin()) return null;
+            if (!window.SUPERVISION_FB || typeof window.SUPERVISION_FB.obtenerPermisosAdminParaUsuario !== 'function') {
+                return null;
+            }
+            const perms = window.SUPERVISION_FB.obtenerPermisosAdminParaUsuario(sesionActual.email || '', sesionActual.role || '');
+            if (!perms || perms.supProyectosTodos !== false) return null;
+            return new Set((Array.isArray(perms.supProyectos) ? perms.supProyectos : []).map(normalizarProyectoClaveDash).filter(Boolean));
+        }
+
+        function proyectoPermitidoParaAdminDash(nombreProyecto, setPermitidos) {
+            if (!setPermitidos) return true;
+            return setPermitidos.has(normalizarProyectoClaveDash(nombreProyecto));
+        }
+
         function poblarSelectProyectosDashboard(lista) {
             const select = document.getElementById('filtroProyecto');
             if (!select) return;
             const prev = select.value || 'TODOS';
-            const unicos = Array.from(new Set((lista || []).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es'));
+            const permitidos = obtenerProyectosPermitidosAdminSup();
+            const unicos = Array.from(new Set((lista || []).filter(Boolean)))
+                .filter(p => proyectoPermitidoParaAdminDash(p, permitidos))
+                .sort((a, b) => a.localeCompare(b, 'es'));
             listaProyectosDisponibles = unicos;
 
-            select.innerHTML = '<option value="TODOS">Todos los proyectos</option>';
+            select.innerHTML = `<option value="TODOS">${permitidos ? 'Todos mis proyectos' : 'Todos los proyectos'}</option>`;
             unicos.forEach(p => {
                 const opt = document.createElement('option');
                 opt.value = p;
@@ -435,6 +457,15 @@
             const proyectosLive = window.SUPERVISION_AUTH ? window.SUPERVISION_AUTH.getCachedProyectos() : [];
             const combinados = Array.from(new Set([...(listaProyectosDisponibles || []), ...proyectosLive]));
             poblarSelectProyectosDashboard(combinados);
+        });
+
+        window.addEventListener('pibrisa:admin-permisos-actualizados', () => {
+            actualizarVisibilidadGeocercaDashboard();
+            const proyectosLive = window.SUPERVISION_AUTH ? window.SUPERVISION_AUTH.getCachedProyectos() : [];
+            poblarSelectProyectosDashboard(proyectosLive);
+            if (rawDatasetMes || rawReportesAnioFB.length || rawHallazgosTodosFB.length) {
+                reconstruirDatasetDashboardDesdeSnapshots();
+            }
         });
 
         function poblarSelectSupervisoresDashboard(lista) {
@@ -544,13 +575,20 @@
                 return { a, m };
             };
 
+            const permitidosAdmin = obtenerProyectosPermitidosAdminSup();
+
             const reportesAnio = rawReportesAnioFB.filter(r => {
                 if (!r || r.eliminado === true) return false;
+                if (!proyectoPermitidoParaAdminDash(r.proyecto, permitidosAdmin)) return false;
                 return extraerAnioMesReporte(r).a === anioNum;
             });
             const reportesMes = reportesAnio.filter(r => extraerAnioMesReporte(r).m === mesNum);
+            const hallazgosPermitidos = permitidosAdmin
+                ? rawHallazgosTodosFB.filter(h => h && proyectoPermitidoParaAdminDash(h.proyecto, permitidosAdmin))
+                : rawHallazgosTodosFB;
             const programacionesMes = rawProgramacionesAnioFB.filter(p => {
                 if (!p) return false;
+                if (!proyectoPermitidoParaAdminDash(p.proyecto, permitidosAdmin)) return false;
                 const pAnio = Number(p.anio) || parseInt(String(p.fechaProgramada || '').slice(0, 4), 10);
                 const pMes = Number(p.mes) || parseInt(String(p.fechaProgramada || '').slice(5, 7), 10);
                 return pAnio === anioNum && pMes === mesNum;
@@ -563,9 +601,11 @@
                 c: 1
             }));
 
-            const proySet = new Set(listaProyectosDisponibles);
+            const proySet = new Set(
+                (listaProyectosDisponibles || []).filter(p => proyectoPermitidoParaAdminDash(p, permitidosAdmin))
+            );
             reportesAnio.forEach(r => { if (r.proyecto) proySet.add(r.proyecto); });
-            rawHallazgosTodosFB.forEach(h => { if (h.proyecto) proySet.add(h.proyecto); });
+            hallazgosPermitidos.forEach(h => { if (h.proyecto) proySet.add(h.proyecto); });
             programacionesMes.forEach(p => { if (p.proyecto) proySet.add(p.proyecto); });
 
             // Solo incluir supervisores activos del catálogo oficial (no arrastrar ex-supervisores del histórico)
@@ -574,7 +614,7 @@
             rawDatasetMes = {
                 listaReportes: reportesMes,
                 anualRegistros: anualRegistros,
-                hallazgosLista: rawHallazgosTodosFB,
+                hallazgosLista: hallazgosPermitidos,
                 programacionesMes: programacionesMes,
                 proyectos: Array.from(proySet),
                 supervisores: [...supervisoresActivos]
@@ -4607,6 +4647,11 @@
             try {
                 if (!esJeancarloSuperAdmin() && typeof window.SUPERVISION_FB.obtenerPermisosAdmins === 'function') {
                     await window.SUPERVISION_FB.obtenerPermisosAdmins(forzarRed);
+                    const proyectosLive = window.SUPERVISION_AUTH ? window.SUPERVISION_AUTH.getCachedProyectos() : [];
+                    poblarSelectProyectosDashboard(proyectosLive);
+                    if (rawDatasetMes || rawReportesAnioFB.length || rawHallazgosTodosFB.length) {
+                        reconstruirDatasetDashboardDesdeSnapshots();
+                    }
                 }
                 actualizarVisibilidadGeocercaDashboard();
                 if (!puedeGestionarGeocercaDashboard()) return;
