@@ -2,7 +2,7 @@
 // Service Worker dedicado para el módulo independiente de Supervisión (PIBRISA)
 // Garantiza funcionamiento completo sin conexión para el Menú y Reporte de Supervisión.
 
-const CACHE_SHELL = 'pibrisa-sup-shell-v1.1.1';
+const CACHE_SHELL = 'pibrisa-sup-shell-v1.2.0';
 const CACHE_CDN = 'pibrisa-sup-cdn-v1.1.1';
 const CACHE_API = 'pibrisa-sup-api-v1.1.1';
 
@@ -215,10 +215,27 @@ async function trimCache(cacheName) {
     } catch {}
 }
 
-function putAndTrim(cache, key, response, cacheName) {
-    return cache.put(key, response)
-        .then(() => trimCache(cacheName))
-        .catch(() => {});
+async function putAndTrim(cache, key, response, cacheName) {
+    try {
+        if (cacheName === CACHE_SHELL) {
+            const targetUrl = new URL(typeof key === 'string' ? key : key.url);
+            const existingKeys = await cache.keys();
+            for (const oldReq of existingKeys) {
+                try {
+                    const oldUrl = new URL(oldReq.url);
+                    if (
+                        oldUrl.origin === targetUrl.origin &&
+                        oldUrl.pathname === targetUrl.pathname &&
+                        oldUrl.search !== targetUrl.search
+                    ) {
+                        await cache.delete(oldReq);
+                    }
+                } catch {}
+            }
+        }
+        await cache.put(key, response);
+        await trimCache(cacheName);
+    } catch {}
 }
 
 function isBypassHost(urlObj) {
@@ -312,12 +329,24 @@ async function matchNavigationFallback(cache, request) {
     });
 }
 
-async function networkFirst(request, cacheName, timeoutMs) {
+function fetchRevalidated(request, revalidateHttpCache) {
+    if (!revalidateHttpCache) {
+        return fetch(request);
+    }
+    return fetch(request.url, {
+        method: 'GET',
+        cache: 'no-cache',
+        credentials: 'same-origin',
+        redirect: 'follow'
+    });
+}
+
+async function networkFirst(request, cacheName, timeoutMs, revalidateHttpCache = false) {
     const cache = await caches.open(cacheName);
     const cacheKey = cacheName === CACHE_API ? normalizeAppsScriptRequest(request) : request;
 
     try {
-        let networkPromise = fetch(request);
+        let networkPromise = fetchRevalidated(request, revalidateHttpCache);
         if (timeoutMs) {
             networkPromise = Promise.race([
                 networkPromise,
@@ -337,7 +366,9 @@ async function networkFirst(request, cacheName, timeoutMs) {
         if (exact) return exact;
         const loose = await cache.match(cacheKey, { ignoreSearch: true });
         if (loose) return loose;
-        throw new Error('Offline sin copia en caché');
+        const globalCached = await caches.match(cacheKey, { ignoreSearch: true });
+        if (globalCached) return globalCached;
+        return new Response('Sin conexión', { status: 503, statusText: 'Service Unavailable' });
     }
 }
 
@@ -392,15 +423,16 @@ self.addEventListener('fetch', function (event) {
     if (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') return;
     if (isBypassHost(urlObj)) return;
 
-    // 1. Navegaciones y HTML locales: Network-first rápido con respaldo offline completo
+    // 1. Navegaciones y HTML locales: Network-first con revalidación ETag (sin esperar caché HTTP de GitHub Pages)
     if (request.mode === 'navigate' || (urlObj.origin === self.location.origin && /\.html?$/i.test(urlObj.pathname))) {
-        event.respondWith(networkFirst(request, CACHE_SHELL, 3500));
+        event.respondWith(networkFirst(request, CACHE_SHELL, 3500, true));
         return;
     }
 
-    // 2. CSS, JS y JSON propios (incluye firebase-applet-config.json): Stale-while-revalidate
+    // 2. CSS, JS y JSON propios: Network-first con revalidación ETag para ver cambios al instante al publicar
+    //    y respaldo instantáneo desde caché cuando no hay conexión.
     if (urlObj.origin === self.location.origin && /\.(css|js|json)$/i.test(urlObj.pathname)) {
-        event.respondWith(staleWhileRevalidate(request, CACHE_SHELL));
+        event.respondWith(networkFirst(request, CACHE_SHELL, 3000, true));
         return;
     }
 

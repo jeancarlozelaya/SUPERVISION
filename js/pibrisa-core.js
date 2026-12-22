@@ -799,7 +799,59 @@
         const registrarSwSupervision = () => {
             if (global.__PB_SW_REGISTERED__) return;
             global.__PB_SW_REGISTERED__ = true;
-            navigator.serviceWorker.register(_baseUrl + 'sw-index.js', { scope: _baseUrl }).catch(() => {});
+
+            const hadController = Boolean(navigator.serviceWorker.controller);
+            let refreshingSw = false;
+
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (!hadController || refreshingSw) return;
+                const pathDec = (() => {
+                    try { return decodeURIComponent(global.location.pathname || '').toLowerCase(); } catch { return ''; }
+                })();
+                // Nunca interrumpir formularios largos activos (Reporte de Supervisión o Editor)
+                if (pathDec.includes('reporte de supervisi') || pathDec.includes('editor de configuraci')) return;
+                try {
+                    const lastReload = Number(global.sessionStorage.getItem('pb_sw_last_reload_ts') || '0');
+                    if (Date.now() - lastReload < 15000) return;
+                    global.sessionStorage.setItem('pb_sw_last_reload_ts', String(Date.now()));
+                } catch {}
+                refreshingSw = true;
+                global.location.reload();
+            });
+
+            navigator.serviceWorker.register(_baseUrl + 'sw-index.js', {
+                scope: _baseUrl,
+                updateViaCache: 'none'
+            }).then((reg) => {
+                const activarEsperando = (worker) => {
+                    if (!worker) return;
+                    try { worker.postMessage({ type: 'SKIP_WAITING' }); } catch {}
+                };
+                if (reg.waiting) activarEsperando(reg.waiting);
+                reg.addEventListener('updatefound', () => {
+                    const nw = reg.installing;
+                    if (!nw) return;
+                    nw.addEventListener('statechange', () => {
+                        if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+                            activarEsperando(nw);
+                        }
+                    });
+                });
+                try { reg.update().catch(() => {}); } catch {}
+                if (typeof document !== 'undefined') {
+                    let lastUpdateCheck = Date.now();
+                    document.addEventListener('visibilitychange', () => {
+                        if (
+                            document.visibilityState === 'visible' &&
+                            navigator.onLine !== false &&
+                            (Date.now() - lastUpdateCheck) > 60000
+                        ) {
+                            lastUpdateCheck = Date.now();
+                            try { reg.update().catch(() => {}); } catch {}
+                        }
+                    });
+                }
+            }).catch(() => {});
         };
         if (typeof document !== 'undefined' && document.readyState === 'complete') {
             registrarSwSupervision();
