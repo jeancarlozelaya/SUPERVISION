@@ -1498,3 +1498,123 @@ html.modo-oscuro .cuenta-profile-avatar.is-admin {
         border-radius: 14px;
     }
 }
+
+/* Modal Permisos de Administradores (Super-Admin Principal) */
+.perm-admins-note {
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--sup-text-muted);
+    background: var(--sup-surface-muted);
+    border: 1px solid var(--sup-border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    text-align: left;
+}
+
+.perm-admins-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 55vh;
+    overflow-y: auto;
+    padding-right: 2px;
+    text-align: left;
+}
+
+.perm-admin-card {
+    border: 1px solid var(--sup-border);
+    background: var(--sup-surface);
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+
+.perm-admin-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid var(--sup-border);
+}
+
+.perm-admin-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: rgba(29, 78, 216, 0.12);
+    color: var(--sup-brand);
+    font-weight: 800;
+    font-size: 0.8rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+.perm-admin-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.perm-admin-meta {
+    min-width: 0;
+    flex: 1;
+}
+
+.perm-admin-name {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--sup-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.perm-admin-email {
+    font-size: 0.75rem;
+    color: var(--sup-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.perm-admin-toggles {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.perm-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.perm-toggle-copy {
+    min-width: 0;
+    flex: 1;
+}
+
+.perm-toggle-title {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--sup-text);
+}
+
+.perm-toggle-sub {
+    font-size: 0.72rem;
+    color: var(--sup-text-muted);
+    line-height: 1.3;
+}
+
+.perm-admins-empty {
+    padding: 20px 12px;
+    text-align: center;
+    color: var(--sup-text-muted);
+    font-size: 0.84rem;
+}
+

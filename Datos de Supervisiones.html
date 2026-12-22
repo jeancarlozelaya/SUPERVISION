@@ -32,11 +32,11 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
 
-    <link rel="stylesheet" href="css/datos-supervisiones.css?v=3.6.13">
+    <link rel="stylesheet" href="css/datos-supervisiones.css?v=3.7.4">
     <link rel="stylesheet" href="css/supervision-theme.css?v=3.6.13">
     <script src="js/endpoints.js"></script>
     <script src="js/supervision-catalogos.js?v=3.6.13"></script>
-    <script src="js/supervision-firebase.js?v=3.7.0"></script>
+    <script src="js/supervision-firebase.js?v=3.7.4"></script>
     <script src="js/supervision-auth.js?v=3.6.22"></script>
     <script src="js/supervision-sync.js?v=3.7.0" defer></script>
 </head>
@@ -608,7 +608,7 @@
             <!-- ==================== TAB 4: MAPA Y TIEMPOS (SOLO ADMINISTRADOR) ==================== -->
             <div id="panel-mapa" class="workspace-panel" style="display: none;">
                 <!-- KPIs de Tiempos y GPS -->
-                <div class="exec-kpi-grid mb-4">
+                <div class="exec-kpi-grid is-3-cols mb-4" id="mapaKpiGrid">
                     <div class="exec-kpi-card">
                         <div class="exec-kpi-label"><i class="fas fa-stopwatch me-1"></i>Duración Promedio</div>
                         <div class="exec-kpi-value" id="mapaKpiDuracionProm">—</div>
@@ -624,7 +624,7 @@
                         <div class="exec-kpi-value" id="mapaKpiTiempoTotal">—</div>
                         <div class="exec-kpi-sub" id="mapaKpiTiempoTotalSub">0 supervisiones cronometradas</div>
                     </div>
-                    <div class="exec-kpi-card mapa-policy-card">
+                    <div class="exec-kpi-card mapa-policy-card" id="mapaPolicyCard" style="display: none;">
                         <div class="exec-kpi-label"><i class="fas fa-location-crosshairs me-1"></i>Geocerca Obligatoria</div>
                         <div class="d-flex align-items-center justify-content-between gap-2 mt-1">
                             <div class="exec-kpi-value" id="mapaKpiPoliticaEstado" style="font-size: 1.15rem;">Desactivada</div>
@@ -826,6 +826,6 @@
         </div>
     </div>
 
-    <script src="js/datos-supervisiones.js?v=3.7.3" defer></script>
+    <script src="js/datos-supervisiones.js?v=3.7.4" defer></script>
 </body>
 </html>

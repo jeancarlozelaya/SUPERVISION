@@ -4226,16 +4226,26 @@
         });
     }
 
+    function tienePermisoEditor(sesion) {
+        if (!sesion || sesion.role !== 'admin') return false;
+        if (window.SUPERVISION_FB && typeof window.SUPERVISION_FB.obtenerPermisosAdminParaUsuario === 'function') {
+            return Boolean(window.SUPERVISION_FB.obtenerPermisosAdminParaUsuario(sesion.email || '', sesion.role || '').editorConfig);
+        }
+        const em = String(sesion.email || '').trim().toLowerCase();
+        return em === 'jromero@grupomacdel.com' || em === 'jeancarlozelaya@gmail.com';
+    }
+
     function mostrarGateDenegado(sesion) {
         const gate = document.getElementById('gateContainer');
         const app = document.getElementById('editorApp');
         if (app) app.style.display = 'none';
         if (!gate) return;
+        const esOtroAdmin = Boolean(sesion && sesion.role === 'admin');
         gate.style.display = 'block';
         gate.innerHTML = `
             <div class="gate-icon denied"><i class="fas fa-ban"></i></div>
             <h2>Acceso restringido</h2>
-            <p>Ingresaste como <strong>${escapeHtml(sesion.supervisor || sesion.email || 'Supervisor')}</strong>. El Editor de Configuración está habilitado únicamente para cuentas de Administrador.</p>
+            <p>Ingresaste como <strong>${escapeHtml((sesion && (sesion.displayName || sesion.supervisor || sesion.email)) || 'Usuario')}</strong>. ${esOtroAdmin ? 'El Editor de Configuración está habilitado únicamente para el administrador principal o administradores autorizados.' : 'El Editor de Configuración está habilitado únicamente para cuentas autorizadas.'}</p>
             <div class="d-grid gap-2">
                 <a href="index.html" class="btn btn-primary fw-bold">Volver al Menú de Supervisión</a>
                 <button type="button" class="btn btn-outline-secondary" id="btnGateSwitchUser">Cambiar de cuenta</button>
@@ -4313,6 +4323,16 @@
             return;
         }
         if (sesion.role !== 'admin') {
+            mostrarGateDenegado(sesion);
+            return;
+        }
+        const esSuper = window.SUPERVISION_FB && typeof window.SUPERVISION_FB.esSuperAdminPrincipal === 'function'
+            ? window.SUPERVISION_FB.esSuperAdminPrincipal(sesion.email || '')
+            : false;
+        if (!esSuper && window.SUPERVISION_FB && typeof window.SUPERVISION_FB.obtenerPermisosAdmins === 'function') {
+            try { await window.SUPERVISION_FB.obtenerPermisosAdmins(true); } catch (e) {}
+        }
+        if (!tienePermisoEditor(sesion)) {
             mostrarGateDenegado(sesion);
             return;
         }
@@ -4863,17 +4883,23 @@
 
         const sesCache = window.SUPERVISION_AUTH ? window.SUPERVISION_AUTH.getSession() : null;
 
-        if (sesCache && sesCache.role === 'admin') {
+        if (sesCache && sesCache.role === 'admin' && tienePermisoEditor(sesCache)) {
             // Pintado instantáneo en 0ms desde sesión y caché/borrador local sin pantalla de carga
             activarWorkspaceInmediato(sesCache);
             if (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.ensureFirebaseSession === 'function') {
-                window.SUPERVISION_AUTH.ensureFirebaseSession().then((fbSes) => {
+                window.SUPERVISION_AUTH.ensureFirebaseSession().then(async (fbSes) => {
                     if (!fbSes) {
                         sesionActual = null;
                         mostrarGateLogin();
                         return;
                     }
-                    if (fbSes.role !== 'admin') {
+                    const esSuper = window.SUPERVISION_FB && typeof window.SUPERVISION_FB.esSuperAdminPrincipal === 'function'
+                        ? window.SUPERVISION_FB.esSuperAdminPrincipal(fbSes.email || '')
+                        : false;
+                    if (fbSes.role === 'admin' && !esSuper && window.SUPERVISION_FB && typeof window.SUPERVISION_FB.obtenerPermisosAdmins === 'function') {
+                        try { await window.SUPERVISION_FB.obtenerPermisosAdmins(false); } catch (e) {}
+                    }
+                    if (!tienePermisoEditor(fbSes)) {
                         sesionActual = fbSes;
                         mostrarGateDenegado(fbSes);
                         return;
@@ -4881,6 +4907,19 @@
                     sesionActual = fbSes;
                     sincronizarRemotoEnSegundoPlano({ mostrarOverlaySiTarda: false });
                 }).catch(() => {});
+            }
+        } else if (sesCache && sesCache.role === 'admin') {
+            // Admin en caché sin permiso confirmado aún: verificar permisos desde Firestore antes de mostrar o denegar
+            showOverlayDelayed('Verificando permisos...', 250);
+            try {
+                const fbSes = (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.ensureFirebaseSession === 'function')
+                    ? await window.SUPERVISION_AUTH.ensureFirebaseSession()
+                    : sesCache;
+                hideOverlay();
+                await iniciarEditorConSesion(fbSes, { desdeLoginManual: false });
+            } catch (err) {
+                hideOverlay();
+                mostrarGateDenegado(sesCache);
             }
         } else if (sesCache && sesCache.role !== 'admin') {
             mostrarGateDenegado(sesCache);

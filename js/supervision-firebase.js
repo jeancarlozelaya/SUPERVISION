@@ -11,6 +11,10 @@ window.SUPERVISION_FB = (function () {
         'jromero@grupomacdel.com',
         'jeancarlozelaya@gmail.com'
     ];
+    const OWNER_SUPER_ADMIN_EMAILS = [
+        'jromero@grupomacdel.com',
+        'jeancarlozelaya@gmail.com'
+    ];
     const ADMIN_NAMES_BY_EMAIL = {
         'jromero@grupomacdel.com': 'Jeancarlo Zelaya',
         'jeancarlozelaya@gmail.com': 'Jeancarlo Zelaya',
@@ -559,6 +563,10 @@ window.SUPERVISION_FB = (function () {
 
     function esEmailSuperAdmin(email) {
         return esEmailAdminBootstrap(email);
+    }
+
+    function esSuperAdminPrincipal(email) {
+        return OWNER_SUPER_ADMIN_EMAILS.includes(String(email || '').trim().toLowerCase());
     }
 
     async function esAccesoDesignadoAdmin(email) {
@@ -5854,6 +5862,17 @@ window.SUPERVISION_FB = (function () {
             gpsFlag = Boolean(opcionesOBool);
         }
 
+        const actorEmail = normalizarEmail(user.email || '');
+        if (!esSuperAdminPrincipal(actorEmail)) {
+            if (!leerCachePermisosAdmins()) {
+                await obtenerPermisosAdmins(false);
+            }
+            const permsActual = obtenerPermisosAdminParaUsuario(actorEmail, 'admin');
+            if (!permsActual.adminTab) {
+                throw new Error('No tienes permiso para modificar la configuración de geocerca obligatoria.');
+            }
+        }
+
         try {
             await sdk.setDoc(sdk.doc(db, 'sup_config', 'gps_policy'), {
                 gpsObligatorio: gpsFlag,
@@ -5861,7 +5880,7 @@ window.SUPERVISION_FB = (function () {
                 updatedBy: updatedBy,
                 updatedByUid: user.uid,
                 updatedAt: sdk.serverTimestamp()
-            });
+            }, { merge: true });
             const res = {
                 gpsObligatorio: gpsFlag,
                 geocercaObligatoria: geoFlag,
@@ -5876,6 +5895,284 @@ window.SUPERVISION_FB = (function () {
         } catch (err) {
             handleFirestoreError(err, OperationType.WRITE, path);
         }
+    }
+
+    // ==================== PERMISOS DELEGADOS DE ADMINISTRADORES (SUPER-ADMIN PRINCIPAL) ====================
+    const ADMIN_PERMS_CACHE_KEY = 'pibrisa_sup_admin_perms_v1';
+    const ADMIN_PERMS_TTL_MS = 3 * 60 * 1000;
+    let _adminPermsMem = null;
+
+    function normalizarEntradaPermisosAdmin(raw) {
+        const obj = (raw && typeof raw === 'object') ? raw : {};
+        return {
+            adminTab: obj.adminTab === true,
+            firebaseTab: obj.firebaseTab === true,
+            editorConfig: obj.editorConfig === true
+        };
+    }
+
+    function normalizarMapaPermisosAdmin(mapaRaw) {
+        const out = {};
+        if (!mapaRaw || typeof mapaRaw !== 'object') return out;
+        Object.keys(mapaRaw).forEach((k) => {
+            const emailNorm = normalizarEmail(k);
+            if (!emailNorm || esSuperAdminPrincipal(emailNorm)) return;
+            out[emailNorm] = normalizarEntradaPermisosAdmin(mapaRaw[k]);
+        });
+        return out;
+    }
+
+    function leerCachePermisosAdmins() {
+        if (_adminPermsMem && typeof _adminPermsMem === 'object') {
+            return _adminPermsMem;
+        }
+        try {
+            const raw = localStorage.getItem(ADMIN_PERMS_CACHE_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed.permisos === 'object') {
+                _adminPermsMem = {
+                    permisos: normalizarMapaPermisosAdmin(parsed.permisos),
+                    updatedBy: String(parsed.updatedBy || ''),
+                    updatedAtMs: Number(parsed.updatedAtMs || 0),
+                    cachedAt: Number(parsed.cachedAt || 0)
+                };
+                return _adminPermsMem;
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function guardarCachePermisosAdmins(payload) {
+        const norm = {
+            permisos: normalizarMapaPermisosAdmin(payload && payload.permisos),
+            updatedBy: String((payload && payload.updatedBy) || ''),
+            updatedAtMs: Number((payload && payload.updatedAtMs) || 0),
+            cachedAt: Date.now()
+        };
+        _adminPermsMem = norm;
+        try {
+            localStorage.setItem(ADMIN_PERMS_CACHE_KEY, JSON.stringify(norm));
+        } catch (e) {}
+        return norm;
+    }
+
+    function obtenerPermisosAdminParaUsuario(emailOpt = '', roleOpt = '') {
+        let email = normalizarEmail(emailOpt);
+        let role = String(roleOpt || '').trim().toLowerCase();
+        if (!email || !role) {
+            try {
+                const ses = (window.SUPERVISION_AUTH && typeof window.SUPERVISION_AUTH.getSession === 'function')
+                    ? window.SUPERVISION_AUTH.getSession()
+                    : JSON.parse(localStorage.getItem('pibrisa_sup_session_v2') || 'null');
+                if (ses) {
+                    if (!email) email = normalizarEmail(ses.email || '');
+                    if (!role) role = String(ses.role || '').trim().toLowerCase();
+                }
+            } catch (e) {}
+        }
+        if (!email && auth && auth.currentUser && auth.currentUser.email) {
+            email = normalizarEmail(auth.currentUser.email);
+        }
+
+        if (esSuperAdminPrincipal(email)) {
+            return {
+                esSuperAdminPrincipal: true,
+                adminTab: true,
+                firebaseTab: true,
+                editorConfig: true
+            };
+        }
+        if (role !== 'admin') {
+            return {
+                esSuperAdminPrincipal: false,
+                adminTab: false,
+                firebaseTab: false,
+                editorConfig: false
+            };
+        }
+        const cached = leerCachePermisosAdmins();
+        const entry = (cached && cached.permisos && email) ? cached.permisos[email] : null;
+        return {
+            esSuperAdminPrincipal: false,
+            adminTab: Boolean(entry && entry.adminTab === true),
+            firebaseTab: Boolean(entry && entry.firebaseTab === true),
+            editorConfig: Boolean(entry && entry.editorConfig === true)
+        };
+    }
+
+    async function obtenerPermisosAdmins(forzarRed = false) {
+        const cached = leerCachePermisosAdmins();
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            return cached || { permisos: {}, updatedBy: '', updatedAtMs: 0, cachedAt: 0 };
+        }
+        if (!forzarRed && cached && (Date.now() - (cached.cachedAt || 0)) < ADMIN_PERMS_TTL_MS) {
+            return cached;
+        }
+        try {
+            const user = await waitForAuthReady();
+            if (!user) {
+                return cached || { permisos: {}, updatedBy: '', updatedAtMs: 0, cachedAt: 0 };
+            }
+            let data = null;
+            try {
+                const snap = await sdk.getDoc(sdk.doc(db, 'sup_config', 'admin_permissions'));
+                if (snap.exists()) {
+                    const d = snap.data() || {};
+                    data = {
+                        permisos: normalizarMapaPermisosAdmin(d.permisos || {}),
+                        updatedBy: String(d.updatedBy || ''),
+                        updatedAtMs: _parsearTimestampMs(d.updatedAt) || 0
+                    };
+                }
+            } catch (errPrimary) {
+                // Fallback a campo adminPermisos en sup_config/gps_policy si las reglas restringen otros docs
+                try {
+                    const gpsSnap = await sdk.getDoc(sdk.doc(db, 'sup_config', 'gps_policy'));
+                    if (gpsSnap.exists()) {
+                        const gd = gpsSnap.data() || {};
+                        if (gd.adminPermisos && typeof gd.adminPermisos === 'object') {
+                            data = {
+                                permisos: normalizarMapaPermisosAdmin(gd.adminPermisos),
+                                updatedBy: String(gd.adminPermisosUpdatedBy || gd.updatedBy || ''),
+                                updatedAtMs: _parsearTimestampMs(gd.adminPermisosUpdatedAt || gd.updatedAt) || 0
+                            };
+                        }
+                    }
+                } catch (e2) {}
+            }
+            if (!data) {
+                // Si aún no existe admin_permissions, revisar si existe fallback en gps_policy
+                try {
+                    const gpsSnap = await sdk.getDoc(sdk.doc(db, 'sup_config', 'gps_policy'));
+                    if (gpsSnap.exists()) {
+                        const gd = gpsSnap.data() || {};
+                        if (gd.adminPermisos && typeof gd.adminPermisos === 'object') {
+                            data = {
+                                permisos: normalizarMapaPermisosAdmin(gd.adminPermisos),
+                                updatedBy: String(gd.adminPermisosUpdatedBy || ''),
+                                updatedAtMs: _parsearTimestampMs(gd.adminPermisosUpdatedAt) || 0
+                            };
+                        }
+                    }
+                } catch (e3) {}
+            }
+            const res = guardarCachePermisosAdmins(data || { permisos: {}, updatedBy: '', updatedAtMs: 0 });
+            try {
+                window.dispatchEvent(new CustomEvent('pibrisa:admin-permisos-actualizados', { detail: res }));
+            } catch (e) {}
+            return res;
+        } catch (err) {
+            console.warn('No se pudieron leer permisos de administradores:', err);
+            return cached || { permisos: {}, updatedBy: '', updatedAtMs: 0, cachedAt: 0 };
+        }
+    }
+
+    async function guardarPermisosAdmins(mapaPermisos, updatedByNombre = '') {
+        await ensureInit();
+        const user = auth && auth.currentUser ? auth.currentUser : await waitForAuthReady();
+        if (!user || !esSuperAdminPrincipal(user.email)) {
+            throw new Error('Solo el administrador principal puede configurar permisos de otros administradores.');
+        }
+        const permisosLimpios = normalizarMapaPermisosAdmin(mapaPermisos);
+        const rawActor = String(updatedByNombre || user.displayName || user.email || 'Jeancarlo Zelaya').trim();
+        const updatedBy = (rawActor.length >= 2 ? rawActor : 'Administrador Principal').slice(0, 100);
+
+        const path = 'sup_config/admin_permissions';
+        try {
+            await sdk.setDoc(sdk.doc(db, 'sup_config', 'admin_permissions'), {
+                permisos: permisosLimpios,
+                updatedBy: updatedBy,
+                updatedByUid: user.uid,
+                updatedAt: sdk.serverTimestamp()
+            });
+        } catch (errPrimary) {
+            // Fallback seguro en sup_config/gps_policy con merge:true
+            try {
+                await sdk.setDoc(sdk.doc(db, 'sup_config', 'gps_policy'), {
+                    adminPermisos: permisosLimpios,
+                    adminPermisosUpdatedBy: updatedBy,
+                    adminPermisosUpdatedByUid: user.uid,
+                    adminPermisosUpdatedAt: sdk.serverTimestamp()
+                }, { merge: true });
+            } catch (errFallback) {
+                handleFirestoreError(errPrimary, OperationType.WRITE, path);
+            }
+        }
+
+        const res = guardarCachePermisosAdmins({
+            permisos: permisosLimpios,
+            updatedBy: updatedBy,
+            updatedAtMs: Date.now()
+        });
+        try {
+            window.dispatchEvent(new CustomEvent('pibrisa:admin-permisos-actualizados', { detail: res }));
+        } catch (e) {}
+        return res;
+    }
+
+    async function listarAdministradoresDelegables() {
+        await ensureInit();
+        const user = auth && auth.currentUser ? auth.currentUser : await waitForAuthReady();
+        if (!user || !esSuperAdminPrincipal(user.email)) {
+            throw new Error('Solo el administrador principal puede consultar esta lista.');
+        }
+
+        const mapa = new Map();
+        const upsert = (emailRaw, info = {}) => {
+            const email = normalizarEmail(emailRaw);
+            if (!email || !esEmailValido(email) || esSuperAdminPrincipal(email)) return;
+            const prev = mapa.get(email) || { email, nombre: '', estado: 'Activo', photoUrl: '' };
+            mapa.set(email, {
+                email,
+                nombre: String(info.nombre || prev.nombre || ADMIN_NAMES_BY_EMAIL[email] || email.split('@')[0]).trim(),
+                estado: info.estado || prev.estado || 'Activo',
+                photoUrl: String(info.photoUrl || prev.photoUrl || '').trim()
+            });
+        };
+
+        // Incluir correos bootstrap que no sean el super-admin principal (ej. pibrisadmin@gmail.com)
+        BOOTSTRAP_ADMIN_EMAILS.forEach((em) => {
+            if (!esSuperAdminPrincipal(em)) {
+                upsert(em, { nombre: ADMIN_NAMES_BY_EMAIL[em] || 'Administrador', estado: 'Activo' });
+            }
+        });
+
+        try {
+            const [accSnap, usrSnap] = await Promise.all([
+                sdk.getDocs(sdk.query(sdk.collection(db, 'sup_accesos'), sdk.limit(150))),
+                sdk.getDocs(sdk.query(sdk.collection(db, 'sup_usuarios'), sdk.limit(150)))
+            ]);
+
+            const fotoPorNombre = {};
+            const fotoPorUid = {};
+            usrSnap.docs.forEach((d) => {
+                const u = d.data() || {};
+                const foto = String(u.photoUrl || '').trim();
+                const nomKey = String(u.nombre || '').trim().toLowerCase();
+                if (foto) {
+                    fotoPorUid[d.id] = foto;
+                    if (nomKey) fotoPorNombre[nomKey] = foto;
+                }
+            });
+
+            accSnap.docs.forEach((d) => {
+                const a = d.data() || {};
+                if (a.rol !== 'admin') return;
+                const email = normalizarEmail(a.email || d.id);
+                const nomKey = String(a.nombre || '').trim().toLowerCase();
+                const foto = (a.linkedUid && fotoPorUid[a.linkedUid]) || (nomKey && fotoPorNombre[nomKey]) || '';
+                upsert(email, {
+                    nombre: a.nombre || '',
+                    estado: a.estado || 'Activo',
+                    photoUrl: foto
+                });
+            });
+        } catch (err) {
+            console.warn('No se pudo cargar lista completa de administradores:', err);
+        }
+
+        return Array.from(mapa.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     }
 
     // ==================== FOTO DE PERFIL (SUPERVISORES Y ADMINS) ====================
@@ -6999,6 +7296,12 @@ window.SUPERVISION_FB = (function () {
         obtenerPoliticaGps,
         guardarPoliticaGps,
         leerCachePoliticaGps,
+        esSuperAdminPrincipal,
+        obtenerPermisosAdminParaUsuario,
+        obtenerPermisosAdmins,
+        guardarPermisosAdmins,
+        leerCachePermisosAdmins,
+        listarAdministradoresDelegables,
         actualizarFotoPerfil,
         subirYGuardarFotoPerfil,
         actualizarFotoPerfilUsuarioAdmin,

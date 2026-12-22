@@ -1064,8 +1064,12 @@ html.modo-oscuro .hal-area-chip strong {
     gap: 14px;
     font-variant-numeric: tabular-nums;
 }
+.exec-kpi-grid.is-3-cols {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 @media (max-width: 991px) {
-    .exec-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .exec-kpi-grid,
+    .exec-kpi-grid.is-3-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .exec-kpi-card {
     background: #ffffff;

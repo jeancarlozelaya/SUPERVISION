@@ -244,7 +244,7 @@ function hidratarAvataresAutoresEnDOM() {
         window.addEventListener('pibrisa:fotos-supervisores-actualizadas', hidratarAvataresAutoresEnDOM);
         if (window.parent && window.parent !== window) {
             window.parent.addEventListener('pibrisa:fotos-supervisores-actualizadas', hidratarAvataresAutoresEnDOM);
-            window.addEventListener('unload', function () {
+            window.addEventListener('pagehide', function () {
                 try {
                     window.parent.removeEventListener('pibrisa:fotos-supervisores-actualizadas', hidratarAvataresAutoresEnDOM);
                 } catch (e) {}

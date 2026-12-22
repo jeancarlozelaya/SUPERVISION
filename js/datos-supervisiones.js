@@ -394,6 +394,7 @@
                 if ($subtitulo) {
                     $subtitulo.textContent = 'Vista en tiempo real de todos los proyectos y supervisores';
                 }
+                actualizarVisibilidadGeocercaDashboard();
                 sincronizarPoliticaGpsDashboard(false);
             } else {
                 if ($indicadorAdmin) $indicadorAdmin.classList.remove('active');
@@ -403,6 +404,7 @@
                 if ($thSel) $thSel.style.display = 'none';
                 if ($thHalSel) $thHalSel.style.display = 'none';
                 if ($tabBtnMapa) $tabBtnMapa.style.display = 'none';
+                actualizarVisibilidadGeocercaDashboard();
                 if (tabDashboardActual === 'mapa') {
                     cambiarTabDashboard('resumen');
                 }
@@ -4552,7 +4554,26 @@
             return '#dc2626';
         }
 
+        function puedeGestionarGeocercaDashboard() {
+            if (!modoAdmin || !sesionActual) return false;
+            if (esJeancarloSuperAdmin()) return true;
+            if (window.SUPERVISION_FB && typeof window.SUPERVISION_FB.obtenerPermisosAdminParaUsuario === 'function') {
+                const perms = window.SUPERVISION_FB.obtenerPermisosAdminParaUsuario(sesionActual.email || '', sesionActual.role || '');
+                return Boolean(perms && perms.adminTab);
+            }
+            return false;
+        }
+
+        function actualizarVisibilidadGeocercaDashboard() {
+            const card = document.getElementById('mapaPolicyCard');
+            const grid = document.getElementById('mapaKpiGrid');
+            const permitido = puedeGestionarGeocercaDashboard();
+            if (card) card.style.display = permitido ? '' : 'none';
+            if (grid) grid.classList.toggle('is-3-cols', !permitido);
+        }
+
         function pintarPoliticaGpsDashboardUI(pol, cargando = false) {
+            actualizarVisibilidadGeocercaDashboard();
             const estadoEl = document.getElementById('mapaKpiPoliticaEstado');
             const subEl = document.getElementById('mapaKpiPoliticaSub');
             const btnEl = document.getElementById('btnTogglePoliticaGpsDash');
@@ -4584,6 +4605,11 @@
         async function sincronizarPoliticaGpsDashboard(forzarRed = false) {
             if (!modoAdmin || !window.SUPERVISION_FB || typeof window.SUPERVISION_FB.obtenerPoliticaGps !== 'function') return;
             try {
+                if (!esJeancarloSuperAdmin() && typeof window.SUPERVISION_FB.obtenerPermisosAdmins === 'function') {
+                    await window.SUPERVISION_FB.obtenerPermisosAdmins(forzarRed);
+                }
+                actualizarVisibilidadGeocercaDashboard();
+                if (!puedeGestionarGeocercaDashboard()) return;
                 const pol = await window.SUPERVISION_FB.obtenerPoliticaGps(forzarRed);
                 politicaGpsDashActual = pol || { gpsObligatorio: false, geocercaObligatoria: false, updatedBy: '' };
                 pintarPoliticaGpsDashboardUI(politicaGpsDashActual, false);
@@ -4591,7 +4617,10 @@
         }
 
         async function togglePoliticaGpsDesdeDashboard() {
-            if (!modoAdmin || !window.SUPERVISION_FB || typeof window.SUPERVISION_FB.guardarPoliticaGps !== 'function') return;
+            if (!puedeGestionarGeocercaDashboard() || !window.SUPERVISION_FB || typeof window.SUPERVISION_FB.guardarPoliticaGps !== 'function') {
+                Swal.fire('Acceso restringido', 'No tienes permiso para activar o desactivar la geocerca obligatoria.', 'warning');
+                return;
+            }
             const nuevoEstado = !Boolean(politicaGpsDashActual && politicaGpsDashActual.geocercaObligatoria);
             const conf = await Swal.fire({
                 icon: 'question',
@@ -4622,7 +4651,7 @@
             } catch (err) {
                 console.error('Error guardando política de geocerca:', err);
                 pintarPoliticaGpsDashboardUI(politicaGpsDashActual, false);
-                Swal.fire('Error', 'No se pudo actualizar la configuración de geocerca obligatoria.', 'error');
+                Swal.fire('Error', err?.message || 'No se pudo actualizar la configuración de geocerca obligatoria.', 'error');
             }
         }
 
