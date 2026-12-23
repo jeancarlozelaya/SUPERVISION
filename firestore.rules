@@ -1,0 +1,615 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // 1. RED DE SEGURIDAD GLOBAL (DENEGAR POR DEFECTO)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // 2. PRIMITIVAS DE IDENTIDAD, ROLES Y VALIDACIÓN
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 160 && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isValidBandejaKey(key) {
+      return key is string && key.size() >= 2 && key.size() <= 120;
+    }
+
+    function hasEmail() {
+      return isSignedIn() && request.auth.token.email is string && request.auth.token.email.size() >= 3;
+    }
+
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isVerifiedEmail() {
+      return hasEmail() && request.auth.token.email_verified == true;
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedEmail() && (
+        authEmail() == 'pibrisadmin@gmail.com' ||
+        authEmail() == 'jromero@grupomacdel.com' ||
+        authEmail() == 'jeancarlozelaya@gmail.com'
+      );
+    }
+
+    function isDesignatedAdmin() {
+      return isVerifiedEmail() &&
+        exists(/databases/$(database)/documents/sup_accesos/$(authEmail())) &&
+        get(/databases/$(database)/documents/sup_accesos/$(authEmail())).data.estado == 'Activo' &&
+        get(/databases/$(database)/documents/sup_accesos/$(authEmail())).data.rol == 'admin';
+    }
+
+    function isLegacyAdmin() {
+      return isVerifiedEmail() &&
+        exists(/databases/$(database)/documents/sup_admins/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || isDesignatedAdmin() || isLegacyAdmin();
+    }
+
+    // Supervisores inician sesión con correo/contraseña sin verificación obligatoria de email;
+    // su autorización y revocación inmediata dependen de sup_accesos/{email}.estado == 'Activo'.
+    function isActiveSupervisor() {
+      return hasEmail() &&
+        exists(/databases/$(database)/documents/sup_accesos/$(authEmail())) &&
+        get(/databases/$(database)/documents/sup_accesos/$(authEmail())).data.estado == 'Activo';
+    }
+
+    function isActiveCliente() {
+      return hasEmail() &&
+        exists(/databases/$(database)/documents/sup_clientes_accesos/$(authEmail())) &&
+        get(/databases/$(database)/documents/sup_clientes_accesos/$(authEmail())).data.estado == 'Activo';
+    }
+
+    function isActiveCapitalHumano() {
+      return hasEmail() &&
+        exists(/databases/$(database)/documents/sup_capital_humano_accesos/$(authEmail())) &&
+        get(/databases/$(database)/documents/sup_capital_humano_accesos/$(authEmail())).data.estado == 'Activo';
+    }
+
+    function isStaff() {
+      return isAdmin() || isActiveSupervisor();
+    }
+
+    function isGeReader() {
+      return isAdmin() || isActiveSupervisor() || isActiveCapitalHumano();
+    }
+
+    function supervisorAccesoNombre() {
+      return get(/databases/$(database)/documents/sup_accesos/$(authEmail())).data.nombre;
+    }
+
+    function isSupervisorOwnerDoc(data) {
+      return isActiveSupervisor() && (
+        (('supervisorUid' in data) && data.supervisorUid == request.auth.uid) ||
+        (('supervisor' in data) && data.supervisor is string && data.supervisor == supervisorAccesoNombre())
+      );
+    }
+
+    function isSupervisorOwnerList(data) {
+      return isActiveSupervisor() && (
+        data.supervisorUid == request.auth.uid ||
+        data.supervisor == supervisorAccesoNombre()
+      );
+    }
+
+    function matchesClienteScopeDoc(data) {
+      let cli = get(/databases/$(database)/documents/sup_clientes_accesos/$(authEmail())).data;
+      return ('proyecto' in data) && data.proyecto == cli.proyecto &&
+        (!('ubicacion' in cli) || cli.ubicacion == '' || (('ubicacion' in data) && data.ubicacion == cli.ubicacion)) &&
+        (!('subUbicacion' in cli) || cli.subUbicacion == '' || (('subUbicacion' in data) && data.subUbicacion == cli.subUbicacion));
+    }
+
+    function matchesClienteScopeList(data) {
+      let cli = get(/databases/$(database)/documents/sup_clientes_accesos/$(authEmail())).data;
+      return data.proyecto == cli.proyecto &&
+        (!('ubicacion' in cli) || cli.ubicacion == '' || data.ubicacion == cli.ubicacion) &&
+        (!('subUbicacion' in cli) || cli.subUbicacion == '' || data.subUbicacion == cli.subUbicacion);
+    }
+
+    function isAllowedInGePerfilDoc(p) {
+      return (('esComodines' in p) && p.esComodines == true) ||
+        (('usuariosPermitidosNorm' in p) && p.usuariosPermitidosNorm is list && (
+          authEmail() in p.usuariosPermitidosNorm ||
+          (supervisorAccesoNombre() is string && supervisorAccesoNombre().lower() in p.usuariosPermitidosNorm)
+        ));
+    }
+
+    function isAllowedInGePerfilList(p) {
+      return p.esComodines == true ||
+        authEmail() in p.usuariosPermitidosNorm ||
+        supervisorAccesoNombre().lower() in p.usuariosPermitidosNorm;
+    }
+
+    function canAccessGePerfil(perfilId) {
+      return exists(/databases/$(database)/documents/ge_perfiles/$(perfilId)) &&
+        isAllowedInGePerfilDoc(get(/databases/$(database)/documents/ge_perfiles/$(perfilId)).data);
+    }
+
+    // =========================================================================
+    // 3. VALIDADORES DE ESQUEMA POR ENTIDAD
+    // =========================================================================
+    function isValidUsuario(data) {
+      return data.keys().hasAll(['uid', 'nombre', 'role', 'estado']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120 &&
+        data.role in ['admin', 'supervisor'] &&
+        data.estado in ['Activo', 'Deshabilitado'] &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500));
+    }
+
+    function isValidUsuarioUpdate(data) {
+      return (!('nombre' in data) || (data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120)) &&
+        (!('role' in data) || data.role in ['admin', 'supervisor']) &&
+        (!('estado' in data) || data.estado in ['Activo', 'Deshabilitado']) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500));
+    }
+
+    function isValidUsuarioPrivado(data, uid) {
+      return data.keys().hasAll(['uid', 'email']) &&
+        data.keys().hasOnly(['uid', 'email', 'updatedAt']) &&
+        data.uid == uid &&
+        data.email is string && data.email.size() <= 160;
+    }
+
+    function isValidAcceso(data) {
+      return data.keys().hasAll(['email', 'nombre', 'estado']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120 &&
+        data.estado in ['Activo', 'Deshabilitado'] &&
+        (!('rol' in data) || data.rol in ['supervisor', 'admin']) &&
+        (!('linkedUid' in data) || (data.linkedUid is string && data.linkedUid.size() <= 128));
+    }
+
+    function isValidEditorDoc(data) {
+      return data.keys().hasAll(['version', 'payloadJson']) &&
+        data.version is number && data.version >= 1 &&
+        data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 400000 &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120)) &&
+        (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128));
+    }
+
+    function isValidMetricaUso(data) {
+      return data.keys().hasOnly(['fecha', 'lecturas', 'escrituras', 'eliminaciones', 'ahorroCache', 'updatedAt']) &&
+        (!('fecha' in data) || (data.fecha is string && data.fecha.size() <= 20)) &&
+        (!('lecturas' in data) || (data.lecturas is number && data.lecturas >= 0)) &&
+        (!('escrituras' in data) || (data.escrituras is number && data.escrituras >= 0)) &&
+        (!('eliminaciones' in data) || (data.eliminaciones is number && data.eliminaciones >= 0)) &&
+        (!('ahorroCache' in data) || (data.ahorroCache is number && data.ahorroCache >= 0));
+    }
+
+    function isValidBandejaCambio(data) {
+      return data.keys().hasAll(['col', 'docId', 'eliminado']) &&
+        data.keys().hasOnly(['col', 'docId', 'eliminado', 'updatedAt']) &&
+        data.col in ['sup_programaciones', 'sup_reportes', 'sup_hallazgos'] &&
+        data.docId is string && data.docId.size() >= 1 && data.docId.size() <= 160 &&
+        data.eliminado is bool;
+    }
+
+    function isValidProgramacionCreate(data) {
+      return data.keys().hasAll(['supervisor', 'fechaProgramada']) &&
+        data.supervisor is string && data.supervisor.size() >= 1 && data.supervisor.size() <= 120 &&
+        data.fechaProgramada is string && data.fechaProgramada.size() >= 8 && data.fechaProgramada.size() <= 20 &&
+        (!('supervisorUid' in data) || (data.supervisorUid is string && data.supervisorUid.size() <= 128)) &&
+        (!('proyecto' in data) || (data.proyecto is string && data.proyecto.size() <= 160)) &&
+        (!('ubicacion' in data) || (data.ubicacion is string && data.ubicacion.size() <= 160)) &&
+        (!('subUbicacion' in data) || (data.subUbicacion is string && data.subUbicacion.size() <= 160)) &&
+        (!('notas' in data) || (data.notas is string && data.notas.size() <= 1000)) &&
+        (!('estado' in data) || data.estado in ['Pendiente', 'Realizada', 'Cancelada']);
+    }
+
+    function isValidProgramacionUpdate(data) {
+      return (!('supervisor' in data) || (data.supervisor is string && data.supervisor.size() >= 1 && data.supervisor.size() <= 120)) &&
+        (!('proyecto' in data) || (data.proyecto is string && data.proyecto.size() <= 160)) &&
+        (!('ubicacion' in data) || (data.ubicacion is string && data.ubicacion.size() <= 160)) &&
+        (!('subUbicacion' in data) || (data.subUbicacion is string && data.subUbicacion.size() <= 160)) &&
+        (!('notas' in data) || (data.notas is string && data.notas.size() <= 1000)) &&
+        (!('motivoCancelacion' in data) || (data.motivoCancelacion is string && data.motivoCancelacion.size() <= 500)) &&
+        (!('canceladoPor' in data) || (data.canceladoPor is string && data.canceladoPor.size() <= 120)) &&
+        (!('fechaCancelacion' in data) || (data.fechaCancelacion is string && data.fechaCancelacion.size() <= 30)) &&
+        (!('fechaRealizada' in data) || (data.fechaRealizada is string && data.fechaRealizada.size() <= 30)) &&
+        (!('estado' in data) || data.estado in ['Pendiente', 'Realizada', 'Cancelada']) &&
+        (!('eliminado' in data) || data.eliminado is bool);
+    }
+
+    function isValidReporteCreate(data) {
+      return data.keys().hasAll(['supervisor', 'proyecto', 'fechaIso']) &&
+        data.supervisor is string && data.supervisor.size() >= 1 && data.supervisor.size() <= 120 &&
+        data.proyecto is string && data.proyecto.size() >= 1 && data.proyecto.size() <= 160 &&
+        data.fechaIso is string && data.fechaIso.size() >= 8 && data.fechaIso.size() <= 20 &&
+        (!('supervisorUid' in data) || (data.supervisorUid is string && data.supervisorUid.size() <= 128)) &&
+        (!('ubicacion' in data) || (data.ubicacion is string && data.ubicacion.size() <= 160)) &&
+        (!('subUbicacion' in data) || (data.subUbicacion is string && data.subUbicacion.size() <= 160)) &&
+        (!('url' in data) || (data.url is string && data.url.size() <= 500)) &&
+        (!('eliminado' in data) || data.eliminado is bool);
+    }
+
+    function isValidReporteUpdate(data) {
+      return (!('supervisor' in data) || (data.supervisor is string && data.supervisor.size() >= 1 && data.supervisor.size() <= 120)) &&
+        (!('proyecto' in data) || (data.proyecto is string && data.proyecto.size() >= 1 && data.proyecto.size() <= 160)) &&
+        (!('ubicacion' in data) || (data.ubicacion is string && data.ubicacion.size() <= 160)) &&
+        (!('subUbicacion' in data) || (data.subUbicacion is string && data.subUbicacion.size() <= 160)) &&
+        (!('url' in data) || (data.url is string && data.url.size() <= 500)) &&
+        (!('eliminado' in data) || data.eliminado is bool);
+    }
+
+    function isValidHallazgoCreate(data) {
+      return data.keys().hasAll(['supervisor', 'proyecto', 'estado']) &&
+        data.supervisor is string && data.supervisor.size() >= 1 && data.supervisor.size() <= 120 &&
+        data.proyecto is string && data.proyecto.size() >= 1 && data.proyecto.size() <= 160 &&
+        data.estado in ['Abierto', 'En Proceso', 'Cerrado'] &&
+        (!('idHallazgo' in data) || (data.idHallazgo is string && data.idHallazgo.size() <= 128)) &&
+        (!('reporteId' in data) || (data.reporteId is string && data.reporteId.size() <= 128)) &&
+        (!('supervisorUid' in data) || (data.supervisorUid is string && data.supervisorUid.size() <= 128)) &&
+        (!('ubicacion' in data) || (data.ubicacion is string && data.ubicacion.size() <= 160)) &&
+        (!('subUbicacion' in data) || (data.subUbicacion is string && data.subUbicacion.size() <= 160)) &&
+        (!('area' in data) || (data.area is string && data.area.size() <= 120)) &&
+        (!('hallazgo' in data) || (data.hallazgo is string && data.hallazgo.size() <= 500)) &&
+        (!('observacion' in data) || (data.observacion is string && data.observacion.size() <= 1000)) &&
+        (!('prioridad' in data) || data.prioridad in ['Crítica', 'Media', 'Baja']) &&
+        (!('responsable' in data) || (data.responsable is string && data.responsable.size() <= 120)) &&
+        (!('accionCorrectiva' in data) || (data.accionCorrectiva is string && data.accionCorrectiva.size() <= 1000)) &&
+        (!('cerradoPor' in data) || (data.cerradoPor is string && data.cerradoPor.size() <= 120)) &&
+        (!('fotoAntesUrl' in data) || (data.fotoAntesUrl is string && data.fotoAntesUrl.size() <= 500)) &&
+        (!('fotoDespuesUrl' in data) || (data.fotoDespuesUrl is string && data.fotoDespuesUrl.size() <= 500)) &&
+        (!('fechaCierre' in data) || (data.fechaCierre is string && data.fechaCierre.size() <= 20)) &&
+        (!('horasResolucion' in data) || data.horasResolucion == null || (data.horasResolucion is number && data.horasResolucion >= 0 && data.horasResolucion <= 100000));
+    }
+
+    function isValidHallazgoUpdate(data) {
+      return (!('estado' in data) || data.estado in ['Abierto', 'En Proceso', 'Cerrado']) &&
+        (!('proyecto' in data) || (data.proyecto is string && data.proyecto.size() <= 160)) &&
+        (!('ubicacion' in data) || (data.ubicacion is string && data.ubicacion.size() <= 160)) &&
+        (!('subUbicacion' in data) || (data.subUbicacion is string && data.subUbicacion.size() <= 160)) &&
+        (!('responsable' in data) || (data.responsable is string && data.responsable.size() <= 120)) &&
+        (!('accionCorrectiva' in data) || (data.accionCorrectiva is string && data.accionCorrectiva.size() <= 1000)) &&
+        (!('cerradoPor' in data) || (data.cerradoPor is string && data.cerradoPor.size() <= 120)) &&
+        (!('fotoAntesUrl' in data) || (data.fotoAntesUrl is string && data.fotoAntesUrl.size() <= 500)) &&
+        (!('fotoDespuesUrl' in data) || (data.fotoDespuesUrl is string && data.fotoDespuesUrl.size() <= 500)) &&
+        (!('fechaCierre' in data) || (data.fechaCierre is string && data.fechaCierre.size() <= 20)) &&
+        (!('horasResolucion' in data) || data.horasResolucion == null || (data.horasResolucion is number && data.horasResolucion >= 0 && data.horasResolucion <= 100000)) &&
+        (!('eliminado' in data) || data.eliminado is bool) &&
+        (!('supervisorUid' in data) || (data.supervisorUid is string && data.supervisorUid.size() <= 128));
+    }
+
+    function isValidBienestarInbox(data) {
+      return data.keys().hasAll(['tipo']) &&
+        data.tipo in ['sugerencia', 'permiso', 'carnet', 'examen', 'encuesta'] &&
+        (!('payload' in data) || data.payload is map);
+    }
+
+    function isValidPermisoEstadoPublicCreate(data) {
+      return data.keys().hasAll(['codigo', 'estado']) &&
+        data.codigo is string && data.codigo.size() >= 2 && data.codigo.size() <= 64 &&
+        data.estado == 'Pendiente' &&
+        (!('perfilId' in data) || (data.perfilId is string && data.perfilId.size() <= 128)) &&
+        (!('nombre' in data) || (data.nombre is string && data.nombre.size() <= 140)) &&
+        (!('motivo' in data) || (data.motivo is string && data.motivo.size() <= 2000)) &&
+        (!('justificacion' in data) || (data.justificacion is string && data.justificacion.size() <= 2000)) &&
+        (!('evidencias' in data) || (data.evidencias is string && data.evidencias.size() <= 2000));
+    }
+
+    // =========================================================================
+    // 4. CONECTIVIDAD Y ADMINISTRACIÓN
+    // =========================================================================
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    match /sup_admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    match /sup_usuarios/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isStaff() || isActiveCapitalHumano());
+      allow list: if isStaff() || isActiveCapitalHumano();
+      allow create: if isSignedIn() && isValidId(uid) && isValidUsuario(incoming()) && (
+        isAdmin() ||
+        (request.auth.uid == uid && incoming().uid == uid && incoming().role == 'supervisor' && incoming().estado == 'Activo' && isActiveSupervisor())
+      );
+      allow update: if isSignedIn() && isValidId(uid) && isValidUsuarioUpdate(incoming()) && (
+        isAdmin() ||
+        (request.auth.uid == uid && isActiveSupervisor() && incoming().diff(existing()).affectedKeys().hasOnly(['nombre', 'photoUrl', 'updatedAt']))
+      );
+      allow delete: if isAdmin() && isValidId(uid);
+
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(uid) && docId == 'info' && (request.auth.uid == uid || isAdmin());
+        allow create, update: if isSignedIn() && isValidId(uid) && docId == 'info' && (request.auth.uid == uid || isAdmin()) && isValidUsuarioPrivado(incoming(), uid);
+        allow delete: if isAdmin() && isValidId(uid);
+      }
+    }
+
+    match /sup_supervisores/{supId} {
+      allow get: if isValidId(supId) && (isStaff() || isActiveCapitalHumano());
+      allow list: if isStaff() || isActiveCapitalHumano();
+      allow create, update, delete: if isAdmin() && isValidId(supId);
+    }
+
+    match /sup_accesos/{emailId} {
+      allow get: if isSignedIn() && isValidEmailId(emailId) && (isAdmin() || authEmail() == emailId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidEmailId(emailId) && isValidAcceso(incoming());
+      allow update: if isSignedIn() && isValidEmailId(emailId) && (
+        isAdmin() ||
+        (authEmail() == emailId && incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt']) && incoming().linkedUid == request.auth.uid)
+      );
+      allow delete: if isAdmin() && isValidEmailId(emailId);
+    }
+
+    match /sup_clientes_accesos/{emailId} {
+      allow get: if isSignedIn() && isValidEmailId(emailId) && (isAdmin() || authEmail() == emailId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidEmailId(emailId);
+      allow update: if isSignedIn() && isValidEmailId(emailId) && (
+        isAdmin() ||
+        (authEmail() == emailId && incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt']) && incoming().linkedUid == request.auth.uid)
+      );
+      allow delete: if isAdmin() && isValidEmailId(emailId);
+    }
+
+    match /sup_capital_humano_accesos/{emailId} {
+      allow get: if isSignedIn() && isValidEmailId(emailId) && (isAdmin() || authEmail() == emailId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidEmailId(emailId);
+      allow update: if isSignedIn() && isValidEmailId(emailId) && (
+        isAdmin() ||
+        (authEmail() == emailId && incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'photoUrl', 'updatedAt']) &&
+          (!('linkedUid' in incoming()) || incoming().linkedUid == request.auth.uid) &&
+          (!('photoUrl' in incoming()) || (incoming().photoUrl is string && incoming().photoUrl.size() <= 500)))
+      );
+      allow delete: if isAdmin() && isValidEmailId(emailId);
+    }
+
+    match /sup_config/{configId} {
+      allow get: if isValidId(configId) && (isStaff() || isActiveCapitalHumano() || isActiveCliente());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(configId);
+    }
+
+    match /sup_editor/{docId} {
+      allow get: if isValidId(docId) && (isStaff() || isActiveCapitalHumano() || isActiveCliente());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(docId) && isValidEditorDoc(incoming());
+      allow delete: if isSuperAdmin() && isValidId(docId);
+    }
+
+    match /sup_editor_historial/{versionId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    match /sup_metricas_uso/{fechaId} {
+      allow get: if isValidId(fechaId) && isStaff();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(fechaId) && isStaff() && isValidMetricaUso(incoming());
+      allow delete: if isAdmin() && isValidId(fechaId);
+    }
+
+    match /sup_bandeja/{supKey}/cambios/{cambioId} {
+      allow get: if isValidBandejaKey(supKey) && isValidId(cambioId) && (isAdmin() || (isActiveSupervisor() && supKey.lower() == supervisorAccesoNombre().lower()));
+      allow list: if isValidBandejaKey(supKey) && (isAdmin() || (isActiveSupervisor() && supKey.lower() == supervisorAccesoNombre().lower()));
+      allow create, update: if isValidBandejaKey(supKey) && isValidId(cambioId) && isValidBandejaCambio(incoming()) && (isAdmin() || (isActiveSupervisor() && supKey.lower() == supervisorAccesoNombre().lower()));
+      allow delete: if isAdmin() && isValidBandejaKey(supKey) && isValidId(cambioId);
+    }
+
+    // =========================================================================
+    // 5. OPERACIÓN DE SUPERVISIÓN (PROGRAMACIONES, REPORTES Y HALLAZGOS)
+    // =========================================================================
+    match /sup_programaciones/{progId} {
+      allow get: if isValidId(progId) && (isAdmin() || isSupervisorOwnerDoc(existing()));
+      allow list: if isAdmin() || isSupervisorOwnerList(resource.data);
+      allow create: if isSignedIn() && isValidId(progId) && isValidProgramacionCreate(incoming()) && (
+        isAdmin() ||
+        (isActiveSupervisor() && incoming().supervisorUid == request.auth.uid)
+      );
+      allow update: if isSignedIn() && isValidId(progId) && isValidProgramacionUpdate(incoming()) && (
+        isAdmin() ||
+        (isSupervisorOwnerDoc(existing()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['estado', 'fechaRealizada', 'motivoCancelacion', 'canceladoPor', 'fechaCancelacion', 'updatedAt']))
+      );
+      allow delete: if isAdmin() && isValidId(progId);
+    }
+
+    match /sup_reportes/{reporteId} {
+      allow get: if isValidId(reporteId) && (
+        isAdmin() ||
+        isSupervisorOwnerDoc(existing()) ||
+        (isActiveCliente() && (!('eliminado' in existing()) || existing().eliminado == false) && matchesClienteScopeDoc(existing()))
+      );
+      allow list: if isAdmin() ||
+        isSupervisorOwnerList(resource.data) ||
+        (isActiveCliente() && resource.data.eliminado == false && matchesClienteScopeList(resource.data));
+      allow create: if isSignedIn() && isValidId(reporteId) && isValidReporteCreate(incoming()) && (
+        isAdmin() ||
+        (isActiveSupervisor() && incoming().supervisorUid == request.auth.uid)
+      );
+      allow update: if isSignedIn() && isValidId(reporteId) && isValidReporteUpdate(incoming()) && (
+        isAdmin() ||
+        (isSupervisorOwnerDoc(existing()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['url', 'updatedAt']))
+      );
+      allow delete: if isAdmin() && isValidId(reporteId);
+    }
+
+    match /sup_hallazgos/{hallazgoId} {
+      allow get: if isValidId(hallazgoId) && (
+        isAdmin() ||
+        isSupervisorOwnerDoc(existing()) ||
+        (isActiveCliente() && (!('eliminado' in existing()) || existing().eliminado == false) && matchesClienteScopeDoc(existing()))
+      );
+      allow list: if isAdmin() ||
+        isSupervisorOwnerList(resource.data) ||
+        (isActiveCliente() && matchesClienteScopeList(resource.data));
+      allow create: if isSignedIn() && isValidId(hallazgoId) && isValidHallazgoCreate(incoming()) && (
+        isAdmin() ||
+        (isActiveSupervisor() && incoming().supervisorUid == request.auth.uid)
+      );
+      allow update: if isSignedIn() && isValidId(hallazgoId) && isValidHallazgoUpdate(incoming()) && (
+        isAdmin() ||
+        (
+          isSupervisorOwnerDoc(existing()) &&
+          (!('eliminado' in existing()) || existing().eliminado != true) &&
+          (!('idHallazgo' in existing()) || incoming().idHallazgo == existing().idHallazgo) &&
+          (!('reporteId' in existing()) || incoming().reporteId == existing().reporteId) &&
+          (!('supervisorUid' in existing()) || incoming().supervisorUid == existing().supervisorUid) &&
+          (
+            // Acción 1: Actualizar seguimiento o cerrar hallazgo (foto y detalle obligatorios al cerrar)
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'estado', 'responsable', 'accionCorrectiva', 'cerradoPor',
+                'fotoDespuesUrl', 'fechaCierre', 'horasResolucion', 'updatedAt'
+              ]) &&
+              (
+                incoming().estado != 'Cerrado' ||
+                (
+                  incoming().fotoDespuesUrl is string &&
+                  incoming().fotoDespuesUrl.size() >= 10 &&
+                  incoming().fotoDespuesUrl.size() <= 500 &&
+                  incoming().accionCorrectiva is string &&
+                  incoming().accionCorrectiva.size() >= 2 &&
+                  incoming().accionCorrectiva.size() <= 1000
+                )
+              )
+            ) ||
+            // Acción 2: Sincronizar fotoAntesUrl tras subir evidencia a Drive
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['fotoAntesUrl', 'updatedAt'])
+            )
+          )
+        )
+      );
+      allow delete: if isAdmin() && isValidId(hallazgoId);
+    }
+
+    // =========================================================================
+    // 6. GESTIÓN DE EMPLEADOS (PERFILES, BUCKETS, AUDITORÍA E INBOX)
+    // =========================================================================
+    match /ge_perfiles/{perfilId} {
+      allow get: if isValidId(perfilId) && (
+        isAdmin() ||
+        isActiveCapitalHumano() ||
+        (isActiveSupervisor() && isAllowedInGePerfilDoc(existing()))
+      );
+      allow list: if isAdmin() ||
+        isActiveCapitalHumano() ||
+        (isActiveSupervisor() && isAllowedInGePerfilList(resource.data));
+      allow create, delete: if isAdmin() && isValidId(perfilId);
+      allow update: if isValidId(perfilId) && (
+        isAdmin() ||
+        (
+          isActiveSupervisor() &&
+          isAllowedInGePerfilDoc(existing()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'bucketVersions', 'counts', 'temaActivo', 'directorioVersion',
+            'accesosVersion', 'actualizadoEn', 'updatedBy', 'updatedAt'
+          ])
+        )
+      );
+
+      match /datos/{bucketId} {
+        allow get: if isValidId(perfilId) && isValidId(bucketId) && (
+          isAdmin() ||
+          isActiveCapitalHumano() ||
+          (isActiveSupervisor() && canAccessGePerfil(perfilId) && !bucketId.matches('^encuestas.*'))
+        );
+        allow list: if isValidId(perfilId) && (isAdmin() || isActiveCapitalHumano());
+        allow create, update: if isValidId(perfilId) && isValidId(bucketId) && (
+          isAdmin() ||
+          (isActiveSupervisor() && canAccessGePerfil(perfilId) && !bucketId.matches('^encuestas.*'))
+        );
+        allow delete: if isAdmin() && isValidId(perfilId) && isValidId(bucketId);
+      }
+
+      match /bienestar_inbox/{itemId} {
+        allow create: if isValidId(perfilId) && isValidId(itemId) &&
+          exists(/databases/$(database)/documents/ge_perfiles/$(perfilId)) &&
+          isValidBienestarInbox(incoming());
+        allow get: if isValidId(perfilId) && isValidId(itemId) && (
+          isAdmin() ||
+          isActiveCapitalHumano() ||
+          (isActiveSupervisor() && canAccessGePerfil(perfilId) && existing().tipo in ['sugerencia', 'permiso', 'carnet', 'examen'])
+        );
+        allow list: if isValidId(perfilId) && (
+          isAdmin() ||
+          isActiveCapitalHumano() ||
+          (isActiveSupervisor() && canAccessGePerfil(perfilId) && resource.data.tipo in ['sugerencia', 'permiso', 'carnet', 'examen'])
+        );
+        allow update: if isAdmin() && isValidId(perfilId) && isValidId(itemId);
+        allow delete: if isValidId(perfilId) && isValidId(itemId) && (
+          isAdmin() ||
+          (isActiveSupervisor() && canAccessGePerfil(perfilId) && existing().tipo in ['sugerencia', 'permiso', 'carnet', 'examen'])
+        );
+      }
+    }
+
+    match /ge_historial/{mesId} {
+      allow get, list: if isGeReader();
+      allow create, update: if isValidId(mesId) && isStaff();
+      allow delete: if isAdmin() && isValidId(mesId);
+    }
+
+    // =========================================================================
+    // 7. BIENESTAR (CATÁLOGO, DIRECTORIO, ACCESOS Y ESTADO DE PERMISOS)
+    // =========================================================================
+    match /ge_bienestar_catalogo/{docId} {
+      allow get: if docId == 'proyectos' || isGeReader();
+      allow list: if isGeReader();
+      allow create, update: if isValidId(docId) && isStaff();
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    match /ge_bienestar_directorio/{perfilId} {
+      allow get: if isValidId(perfilId);
+      allow list: if isGeReader();
+      allow create, update: if isValidId(perfilId) && isStaff();
+      allow delete: if isAdmin() && isValidId(perfilId);
+    }
+
+    match /ge_bienestar_accesos/{accesoId} {
+      allow get: if isValidId(accesoId);
+      allow list: if isGeReader();
+      allow create, delete: if isValidId(accesoId) && isStaff();
+      allow update: if isValidId(accesoId) && (
+        isStaff() ||
+        (
+          existing().activo == true &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['passwordHash', 'passwordUpdatedAt', 'passwordSetAt', 'ultimoAcceso', 'lastLoginAt', 'updatedAt']) &&
+          (!('passwordHash' in incoming()) || (incoming().passwordHash is string && incoming().passwordHash.size() >= 16 && incoming().passwordHash.size() <= 256))
+        )
+      );
+    }
+
+    match /ge_permisos_estado/{codigo} {
+      allow get: if isValidId(codigo);
+      allow list: if isGeReader();
+      allow create: if isValidId(codigo) && (isStaff() || isValidPermisoEstadoPublicCreate(incoming()));
+      allow update, delete: if isValidId(codigo) && isStaff();
+    }
+  }
+}

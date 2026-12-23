@@ -2,7 +2,7 @@
 // Service Worker dedicado para el módulo independiente de Supervisión (PIBRISA)
 // Garantiza funcionamiento completo sin conexión para el Menú y Reporte de Supervisión.
 
-const CACHE_SHELL = 'pibrisa-sup-shell-v1.2.3';
+const CACHE_SHELL = 'pibrisa-sup-shell-v1.2.5';
 const CACHE_CDN = 'pibrisa-sup-cdn-v1.1.1';
 const CACHE_API = 'pibrisa-sup-api-v1.1.1';
 
@@ -38,7 +38,7 @@ const CORE_ASSETS = [
     './js/endpoints.js',
     './js/mensajes-motivacionales.js?v=3.6.21',
     './js/supervision-catalogos.js?v=3.6.15',
-    './js/supervision-firebase.js?v=3.7.8',
+    './js/supervision-firebase.js?v=3.8.0',
     './js/supervision-auth.js?v=3.7.6',
     './js/supervision-sync.js?v=3.7.0',
     './js/reporte-supervision.js?v=3.7.1'

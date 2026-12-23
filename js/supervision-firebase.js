@@ -779,7 +779,15 @@ window.SUPERVISION_FB = (function () {
                 if (existingData.estado === 'Deshabilitado' && permitirReactivar) cambiosPerfil.estado = 'Activo';
                 if (Object.keys(cambiosPerfil).length > 0) {
                     cambiosPerfil.updatedAt = sdk.serverTimestamp();
-                    await ejecutarConReintentoToken(user, () => sdk.updateDoc(ref, cambiosPerfil));
+                    try {
+                        await ejecutarConReintentoToken(user, () => sdk.updateDoc(ref, cambiosPerfil));
+                    } catch (errUpdSup) {
+                        if (cambiosPerfil.nombre && cambiosPerfil.estado) {
+                            try {
+                                await sdk.updateDoc(ref, { nombre: cambiosPerfil.nombre, updatedAt: sdk.serverTimestamp() });
+                            } catch (e2) {}
+                        }
+                    }
                 }
             }
         } catch (errWrite) {
@@ -4137,18 +4145,31 @@ window.SUPERVISION_FB = (function () {
         const ref = sdk.doc(db, 'sup_hallazgos', hallazgoId);
         const esAdmin = await verificarEsAdmin(user).catch(() => false);
         let supNombreCanon = '';
+        let diagAccesoEstado = esAdmin ? 'ADMIN' : 'NA';
+        let diagPerfilEstado = esAdmin ? 'ADMIN' : 'NA';
 
         const asegurarPerfilSupervisorAntesDeUpdate = async () => {
             if (esAdmin) return null;
             try {
                 const acceso = await obtenerAccesoPorEmail(user.email);
+                diagAccesoEstado = acceso ? `${acceso.estado || '?'}/${acceso.rol || 'sup'}` : 'NO_EXISTE';
                 if (acceso && acceso.nombre) {
                     supNombreCanon = truncar(acceso.nombre, 100);
                 }
-                const perfilActual = await obtenerPerfilUsuario(user.uid).catch(() => null);
+                let perfilActual = null;
+                try {
+                    perfilActual = await obtenerPerfilUsuario(user.uid);
+                    diagPerfilEstado = perfilActual ? `${perfilActual.estado || '?'}/${perfilActual.role || '?'}` : 'NO_EXISTE';
+                } catch (ePerf) {
+                    diagPerfilEstado = 'READ_ERR';
+                }
                 if (acceso && acceso.estado === 'Activo') {
                     if (!perfilActual || perfilActual.estado !== 'Activo' || (acceso.nombre && perfilActual.nombre !== truncar(acceso.nombre, 100))) {
                         await registrarPerfilSupervisor(user, acceso.nombre || user.displayName || 'Supervisor', { permitirReactivar: true }).catch(() => {});
+                        const perfilPost = await obtenerPerfilUsuario(user.uid).catch(() => null);
+                        if (perfilPost) {
+                            diagPerfilEstado = `${perfilPost.estado || '?'}/${perfilPost.role || '?'}`;
+                        }
                     }
                     if (String(acceso.linkedUid || '') !== String(user.uid || '')) {
                         vincularUidEnAcceso(user.email, user.uid).catch(() => {});
@@ -4202,8 +4223,9 @@ window.SUPERVISION_FB = (function () {
                     lastErr = errR1;
                 }
 
-                // Reintento 2: leer documento en servidor y enviar solo los campos modificados (diff mínimo)
+                // Leer documento en servidor para inspección y construcción de diffs mínimos
                 let liveData = null;
+                let docReadStatus = 'SKIP';
                 if (!okRetry) {
                     try {
                         const snapLive = typeof sdk.getDocFromServer === 'function'
@@ -4211,66 +4233,151 @@ window.SUPERVISION_FB = (function () {
                             : await sdk.getDoc(ref);
                         if (snapLive && snapLive.exists()) {
                             liveData = snapLive.data() || {};
+                            docReadStatus = 'OK';
+                        } else {
+                            docReadStatus = 'NO_DOC';
                         }
-                    } catch (eRead) {}
+                    } catch (eRead) {
+                        docReadStatus = 'DENIED';
+                    }
 
-                    if (liveData) {
-                        const minimal = { updatedAt: sdk.serverTimestamp() };
+                    const baseDoc = liveData || prevCached || null;
+                    const actorCierre = truncar(supNombreCanon || targetSup || user.displayName || user.email || 'Supervisor', 120);
+                    const fechaCierreIso = (() => {
+                        const fc = String(payload.fechaCierre || '').trim();
+                        const m = fc.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+                        if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+                        const d = new Date();
+                        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                    })();
+                    const construirDiff = (overrideObj = {}, excluirClaves = [], opciones = {}) => {
+                        const cand = { ...payload, ...overrideObj };
+                        const out = opciones.sinUpdatedAt ? {} : { updatedAt: sdk.serverTimestamp() };
                         const camposEditables = ['estado', 'responsable', 'accionCorrectiva', 'cerradoPor', 'fotoDespuesUrl', 'fechaCierre', 'horasResolucion'];
                         camposEditables.forEach((k) => {
-                            const prevVal = liveData[k] === undefined ? (k === 'horasResolucion' ? null : '') : liveData[k];
-                            if (prevVal !== payload[k]) {
-                                minimal[k] = payload[k];
+                            if (excluirClaves.includes(k)) return;
+                            if (baseDoc) {
+                                const prevVal = baseDoc[k] === undefined ? (k === 'horasResolucion' ? null : '') : baseDoc[k];
+                                if (prevVal !== cand[k]) out[k] = cand[k];
+                            } else {
+                                out[k] = cand[k];
                             }
                         });
-                        if (Object.keys(minimal).length > 1) {
-                            try {
-                                await sdk.updateDoc(ref, minimal);
-                                updatedPayload = { ...payload, ...minimal };
-                                okRetry = true;
-                            } catch (errR2) {
-                                lastErr = errR2;
-                            }
+                        return out;
+                    };
+
+                    const intentosAlternativos = [];
+                    // Intento 2: solo campos que cambiaron (diff mínimo)
+                    intentosAlternativos.push(construirDiff());
+                    // Intento 3: núcleo sin responsable, cerradoPor ni horasResolucion
+                    intentosAlternativos.push(construirDiff({}, ['responsable', 'cerradoPor', 'horasResolucion']));
+                    // Intento 4: núcleo mínimo (estado, accionCorrectiva, fotoDespuesUrl, updatedAt)
+                    intentosAlternativos.push(construirDiff({}, ['responsable', 'cerradoPor', 'horasResolucion', 'fechaCierre']));
+                    // Intento 5: diff mínimo + cerradoPor poblado al cerrar (nombre y uid)
+                    if (estadoFinal === 'Cerrado' && actorCierre.length >= 2) {
+                        intentosAlternativos.push(construirDiff({ cerradoPor: actorCierre }));
+                        intentosAlternativos.push(construirDiff({ cerradoPor: actorCierre }, ['responsable', 'horasResolucion']));
+                        intentosAlternativos.push(construirDiff({ cerradoPor: user.uid }, ['responsable', 'horasResolucion']));
+                    }
+                    // Intento 6: horasResolucion entero o 0 (en caso de validación int/number no-null)
+                    const hrsNumCand = horasFinal === null ? 0 : Math.max(0, Math.round(horasFinal));
+                    if (hrsNumCand !== horasFinal) {
+                        intentosAlternativos.push(construirDiff({ horasResolucion: hrsNumCand }));
+                        if (estadoFinal === 'Cerrado' && actorCierre.length >= 2) {
+                            intentosAlternativos.push(construirDiff({ horasResolucion: hrsNumCand, cerradoPor: actorCierre }));
                         }
                     }
-                }
+                    // Intento 7: fechaCierre en formato ISO YYYY-MM-DD
+                    if (estadoFinal === 'Cerrado' && fechaCierreIso && fechaCierreIso !== payload.fechaCierre) {
+                        intentosAlternativos.push(construirDiff({ fechaCierre: fechaCierreIso }, ['responsable', 'cerradoPor', 'horasResolucion']));
+                        intentosAlternativos.push(construirDiff({ fechaCierre: fechaCierreIso, horasResolucion: hrsNumCand }, ['responsable']));
+                        if (actorCierre.length >= 2) {
+                            intentosAlternativos.push(construirDiff({ fechaCierre: fechaCierreIso, cerradoPor: actorCierre }, ['responsable', 'horasResolucion']));
+                        }
+                    }
+                    // Intento 8: variantes sin updatedAt (si affectedKeys() excluye updatedAt)
+                    intentosAlternativos.push(construirDiff({}, ['responsable', 'cerradoPor', 'horasResolucion'], { sinUpdatedAt: true }));
+                    intentosAlternativos.push(construirDiff({}, ['responsable'], { sinUpdatedAt: true }));
+                    if (estadoFinal === 'Cerrado' && actorCierre.length >= 2) {
+                        intentosAlternativos.push(construirDiff({ cerradoPor: actorCierre }, ['responsable', 'horasResolucion'], { sinUpdatedAt: true }));
+                    }
 
-                // Reintento 3: si se está cerrando y cerradoPor estaba vacío, intentar completando cerradoPor con el nombre del usuario
-                if (!okRetry && estadoFinal === 'Cerrado' && !payload.cerradoPor) {
-                    const actorCierre = truncar(supNombreCanon || targetSup || user.displayName || user.email || 'Supervisor', 120);
-                    if (actorCierre.length >= 2) {
-                        const payloadConCierre = { ...payload, cerradoPor: actorCierre };
+                    const vistosJson = new Set();
+                    for (const altPayload of intentosAlternativos) {
+                        const minKeys = Object.prototype.hasOwnProperty.call(altPayload, 'updatedAt') ? 2 : 1;
+                        if (Object.keys(altPayload).length < minKeys) continue;
+                        const firma = JSON.stringify(Object.keys(altPayload).sort().map(k => [k, k === 'updatedAt' ? '__ts__' : altPayload[k]]));
+                        if (vistosJson.has(firma)) continue;
+                        vistosJson.add(firma);
                         try {
-                            await sdk.updateDoc(ref, payloadConCierre);
-                            updatedPayload = payloadConCierre;
+                            await sdk.updateDoc(ref, altPayload);
+                            updatedPayload = { ...payload, ...altPayload };
                             okRetry = true;
-                        } catch (errR3) {
-                            lastErr = errR3;
+                            break;
+                        } catch (errAlt) {
+                            lastErr = errAlt;
                         }
                     }
                 }
 
                 if (!okRetry) {
-                    const docSupUid = liveData ? String(liveData.supervisorUid || '') : '';
-                    const docSupName = liveData ? String(liveData.supervisor || '') : '';
+                    // Sonda segura: verificar si Firestore permite al menos actualizar updatedAt en este documento
+                    let probeTag = 'SKIP';
+                    try {
+                        await sdk.updateDoc(ref, { updatedAt: sdk.serverTimestamp() });
+                        probeTag = 'OK';
+                    } catch (eProbe) {
+                        probeTag = 'NO';
+                    }
+                    const stdKeys = new Set([
+                        'idHallazgo', 'reporteId', 'supervisorUid', 'supervisor', 'proyecto',
+                        'ubicacion', 'subUbicacion', 'area', 'hallazgo', 'observacion',
+                        'prioridad', 'estado', 'responsable', 'fechaCreacion', 'fechaCreacionIso',
+                        'hora', 'fechaLimite', 'fechaCierre', 'horasResolucion', 'accionCorrectiva',
+                        'cerradoPor', 'fotoAntesUrl', 'fotoDespuesUrl', 'createdAt', 'updatedAt'
+                    ]);
+                    const liveKeys = liveData ? Object.keys(liveData) : [];
+                    const extraKeys = liveKeys.filter(k => !stdKeys.has(k));
+                    const docEst = liveData ? String(liveData.estado || '?') : '?';
+                    const elimTag = liveData && Object.prototype.hasOwnProperty.call(liveData, 'eliminado')
+                        ? (liveData.eliminado ? '1' : '0')
+                        : '-';
+                    const extraTag = extraKeys.length ? `(+${extraKeys.slice(0, 4).join(',')})` : '';
+                    const hrsTag = horasFinal === null ? 'null' : String(horasFinal);
+                    const docSupUid = String((liveData && liveData.supervisorUid) || (prevCached && prevCached.supervisorUid) || cambios.supervisorUid || '').trim();
+                    const docSupName = String((liveData && liveData.supervisor) || (prevCached && prevCached.supervisor) || cambios.supervisor || '').trim();
+                    const supEq = (docSupName && supNombreCanon) ? (docSupName === supNombreCanon ? '1' : '0') : '?';
                     const uidMismatch = Boolean(docSupUid && docSupUid !== user.uid);
+                    const docSupTag = docSupUid ? (docSupUid === user.uid ? 'OK' : `DIFF(${docSupUid.slice(0, 8)}!=${user.uid.slice(0, 8)})`) : 'VACIO';
+                    const diagCode = `probe:${probeTag} | docEst:${docEst} | elim:${elimTag} | k:${liveKeys.length}${extraTag} | hrs:${hrsTag} | supEq:${supEq} | uid:${docSupTag} | verif:${user.emailVerified ? 1 : 0}`;
                     console.warn('Diagnóstico update sup_hallazgos:', JSON.stringify({
                         hallazgoId,
                         esAdmin,
+                        probeTag,
+                        docEst,
+                        elimTag,
+                        liveKeysCount: liveKeys.length,
+                        extraKeys,
                         myUid: user.uid,
                         docSupervisorUid: docSupUid || '(desconocido)',
                         uidMismatch,
                         docSupervisor: docSupName || '(desconocido)',
                         supNombreCanon,
+                        supEq,
+                        diagPerfilEstado,
+                        diagAccesoEstado,
+                        docReadStatus,
+                        emailVerified: Boolean(user.emailVerified),
                         estado: payload.estado,
                         accionLen: payload.accionCorrectiva.length,
                         fotoDespuesLen: payload.fotoDespuesUrl.length,
+                        fotoDespuesPrefix: payload.fotoDespuesUrl.slice(0, 24),
                         horasResolucion: payload.horasResolucion
                     }));
 
                     let friendlyMsg = 'No tienes permisos para actualizar este hallazgo en este momento. Intenta cerrar sesión y volver a entrar, o solicita al administrador revisar tu acceso.';
                     if (!esAdmin && uidMismatch) {
-                        friendlyMsg = 'Este hallazgo fue registrado bajo un identificador anterior o por otro usuario, por lo que tu cuenta actual no puede cerrarlo directamente. Pide al administrador que abra Seguimiento de Hallazgos para sincronizarlo o que lo actualice por ti.';
+                        friendlyMsg = 'Este hallazgo está vinculado a un identificador de usuario anterior o de otro supervisor, por lo que tu cuenta actual no puede cerrarlo directamente. Pide al administrador que lo sincronice o lo actualice.';
                     } else if (estadoFinal === 'Cerrado' && (payload.fotoDespuesUrl.length < 10 || payload.accionCorrectiva.length < 2)) {
                         friendlyMsg = 'Para cerrar el hallazgo debes adjuntar la fotografía de evidencia DESPUÉS y escribir una descripción de al menos 2 caracteres.';
                     }
@@ -4278,6 +4385,7 @@ window.SUPERVISION_FB = (function () {
                         handleFirestoreError(lastErr, OperationType.UPDATE, path);
                     } catch (wrappedErr) {
                         wrappedErr.userMessage = friendlyMsg;
+                        wrappedErr.diagCode = diagCode;
                         throw wrappedErr;
                     }
                 }

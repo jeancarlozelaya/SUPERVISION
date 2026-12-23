@@ -1,0 +1,398 @@
+{
+  "entities": {
+    "SupAdmin": {
+      "title": "Administrador heredado",
+      "description": "Registro auxiliar de UID con rol de administrador.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string" }
+      }
+    },
+    "SupUsuario": {
+      "title": "Perfil de usuario de Supervisión",
+      "description": "Perfil público interno de administradores y supervisores.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "nombre": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "supervisor"] },
+        "estado": { "type": "string", "enum": ["Activo", "Deshabilitado"] },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "nombre", "role", "estado"]
+    },
+    "SupUsuarioPrivado": {
+      "title": "Información privada de usuario",
+      "description": "Datos PII aislados (correo electrónico) del perfil de usuario.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "email"]
+    },
+    "SupSupervisor": {
+      "title": "Catálogo de supervisores",
+      "description": "Listado administrativo de supervisores registrados.",
+      "type": "object",
+      "properties": {
+        "nombre": { "type": "string", "maxLength": 120 },
+        "estado": { "type": "string", "enum": ["Activo", "Deshabilitado"] },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "photoUrl": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["nombre", "estado"]
+    },
+    "SupAcceso": {
+      "title": "Acceso autorizado",
+      "description": "Lista blanca de correos autorizados para supervisores y administradores designados.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "nombre": { "type": "string", "maxLength": 120 },
+        "supervisorId": { "type": "string", "maxLength": 128 },
+        "estado": { "type": "string", "enum": ["Activo", "Deshabilitado"] },
+        "rol": { "type": "string", "enum": ["supervisor", "admin"] },
+        "linkedUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["email", "nombre", "estado"]
+    },
+    "SupClienteAcceso": {
+      "title": "Acceso de Portal de Clientes",
+      "description": "Credenciales y alcance por proyecto/ubicación para clientes.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "nombre": { "type": "string", "maxLength": 120 },
+        "proyecto": { "type": "string", "maxLength": 120 },
+        "ubicacion": { "type": "string", "maxLength": 160 },
+        "subUbicacion": { "type": "string", "maxLength": 160 },
+        "estado": { "type": "string", "enum": ["Activo", "Deshabilitado"] },
+        "linkedUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["email", "proyecto", "estado"]
+    },
+    "SupCapitalHumanoAcceso": {
+      "title": "Acceso de Capital Humano",
+      "description": "Lista blanca de usuarios de Capital Humano con acceso de lectura a Gestión de Empleados.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "nombre": { "type": "string", "maxLength": 120 },
+        "puesto": { "type": "string", "maxLength": 120 },
+        "estado": { "type": "string", "enum": ["Activo", "Deshabilitado"] },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "photoUrl": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["email", "nombre", "estado"]
+    },
+    "SupConfig": {
+      "title": "Configuración operativa",
+      "description": "Documentos de configuración global como políticas de GPS/geocerca y marcadores de siembra.",
+      "type": "object",
+      "properties": {
+        "gpsObligatorio": { "type": "boolean" },
+        "geocercaObligatoria": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 120 }
+      }
+    },
+    "SupEditorCatalogos": {
+      "title": "Catálogos del Editor de Configuración",
+      "description": "Configuración publicada de proyectos, ubicaciones, preguntas, filtros y permisos delegados.",
+      "type": "object",
+      "properties": {
+        "version": { "type": "integer" },
+        "payloadJson": { "type": "string", "maxLength": 400000 },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["version", "payloadJson"]
+    },
+    "SupEditorHistorial": {
+      "title": "Historial de versiones del Editor",
+      "description": "Instantáneas históricas de configuraciones publicadas.",
+      "type": "object",
+      "properties": {
+        "version": { "type": "integer" },
+        "resumen": { "type": "string", "maxLength": 500 },
+        "payloadJson": { "type": "string", "maxLength": 400000 },
+        "updatedBy": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["version", "payloadJson"]
+    },
+    "SupMetricaUso": {
+      "title": "Métrica diaria de uso",
+      "description": "Contadores diarios de lecturas, escrituras y ahorro de caché en Firestore.",
+      "type": "object",
+      "properties": {
+        "fecha": { "type": "string", "maxLength": 20 },
+        "lecturas": { "type": "number" },
+        "escrituras": { "type": "number" },
+        "eliminaciones": { "type": "number" },
+        "ahorroCache": { "type": "number" }
+      },
+      "required": ["fecha"]
+    },
+    "SupBandejaCambio": {
+      "title": "Notificación incremental de bandeja",
+      "description": "Registro de cambios incrementales para sincronización delta por supervisor.",
+      "type": "object",
+      "properties": {
+        "col": { "type": "string", "enum": ["sup_programaciones", "sup_reportes", "sup_hallazgos"] },
+        "docId": { "type": "string", "maxLength": 128 },
+        "eliminado": { "type": "boolean" }
+      },
+      "required": ["col", "docId", "eliminado"]
+    },
+    "SupProgramacion": {
+      "title": "Programación de supervisión",
+      "description": "Visita o actividad programada asignada a un supervisor.",
+      "type": "object",
+      "properties": {
+        "supervisorUid": { "type": "string", "maxLength": 128 },
+        "supervisor": { "type": "string", "maxLength": 120 },
+        "proyecto": { "type": "string", "maxLength": 120 },
+        "ubicacion": { "type": "string", "maxLength": 160 },
+        "subUbicacion": { "type": "string", "maxLength": 160 },
+        "fechaProgramada": { "type": "string", "maxLength": 20 },
+        "estado": { "type": "string", "enum": ["Pendiente", "Realizada", "Cancelada"] }
+      },
+      "required": ["supervisor", "fechaProgramada"]
+    },
+    "SupReporte": {
+      "title": "Reporte de supervisión",
+      "description": "Registro de inspección de campo realizada por un supervisor.",
+      "type": "object",
+      "properties": {
+        "supervisorUid": { "type": "string", "maxLength": 128 },
+        "supervisor": { "type": "string", "maxLength": 120 },
+        "proyecto": { "type": "string", "maxLength": 120 },
+        "ubicacion": { "type": "string", "maxLength": 160 },
+        "subUbicacion": { "type": "string", "maxLength": 160 },
+        "fecha": { "type": "string", "maxLength": 20 },
+        "fechaIso": { "type": "string", "maxLength": 20 },
+        "url": { "type": "string", "maxLength": 500 },
+        "eliminado": { "type": "boolean" }
+      },
+      "required": ["supervisor", "proyecto", "fechaIso"]
+    },
+    "SupHallazgo": {
+      "title": "Hallazgo de supervisión",
+      "description": "No conformidad detectada durante una inspección con seguimiento hasta su cierre.",
+      "type": "object",
+      "properties": {
+        "idHallazgo": { "type": "string", "maxLength": 64 },
+        "reporteId": { "type": "string", "maxLength": 128 },
+        "supervisorUid": { "type": "string", "maxLength": 128 },
+        "supervisor": { "type": "string", "maxLength": 120 },
+        "proyecto": { "type": "string", "maxLength": 120 },
+        "ubicacion": { "type": "string", "maxLength": 160 },
+        "subUbicacion": { "type": "string", "maxLength": 160 },
+        "area": { "type": "string", "maxLength": 120 },
+        "hallazgo": { "type": "string", "maxLength": 500 },
+        "observacion": { "type": "string", "maxLength": 1000 },
+        "prioridad": { "type": "string", "enum": ["Crítica", "Media", "Baja"] },
+        "estado": { "type": "string", "enum": ["Abierto", "En Proceso", "Cerrado"] },
+        "responsable": { "type": "string", "maxLength": 120 },
+        "accionCorrectiva": { "type": "string", "maxLength": 1000 },
+        "cerradoPor": { "type": "string", "maxLength": 120 },
+        "fotoAntesUrl": { "type": "string", "maxLength": 500 },
+        "fotoDespuesUrl": { "type": "string", "maxLength": 500 },
+        "fechaCierre": { "type": "string", "maxLength": 20 },
+        "horasResolucion": { "type": "number" },
+        "eliminado": { "type": "boolean" }
+      },
+      "required": ["supervisor", "proyecto", "estado"]
+    },
+    "GePerfil": {
+      "title": "Perfil de proyecto de Gestión de Empleados",
+      "description": "Proyecto operativo de Gestión de Empleados con control de acceso por supervisor.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "proyecto": { "type": "string", "maxLength": 120 },
+        "ubicacion": { "type": "string", "maxLength": 160 },
+        "estado": { "type": "string", "enum": ["Activo", "Inactivo"] },
+        "esComodines": { "type": "boolean" },
+        "usuariosPermitidosNorm": { "type": "array" }
+      },
+      "required": ["proyecto"]
+    },
+    "GePerfilBucket": {
+      "title": "Bucket de datos de Gestión de Empleados",
+      "description": "Partición de registros (activos, egresos, incidentes, permisos, sugerencias, encuestas, carnets, exámenes).",
+      "type": "object",
+      "properties": {
+        "bucket": { "type": "string", "maxLength": 64 },
+        "version": { "type": "number" }
+      }
+    },
+    "GeBienestarInbox": {
+      "title": "Bandeja de entrada de Bienestar",
+      "description": "Solicitudes y envíos de colaboradores desde la app de Bienestar.",
+      "type": "object",
+      "properties": {
+        "tipo": { "type": "string", "enum": ["sugerencia", "permiso", "carnet", "examen", "encuesta"] },
+        "payload": { "type": "object" }
+      },
+      "required": ["tipo"]
+    },
+    "GeHistorial": {
+      "title": "Historial mensual de auditoría de Gestión de Empleados",
+      "description": "Registro mensual de cambios en Gestión de Empleados.",
+      "type": "object",
+      "properties": {
+        "mes": { "type": "string", "maxLength": 20 },
+        "entries": { "type": "array" }
+      },
+      "required": ["mes"]
+    },
+    "GeBienestarCatalogo": {
+      "title": "Catálogo público de proyectos para Bienestar",
+      "description": "Lista de proyectos activos visible al abrir la app de Bienestar.",
+      "type": "object",
+      "properties": {
+        "proyectos": { "type": "array" },
+        "defaultPerfilId": { "type": "string", "maxLength": 128 }
+      }
+    },
+    "GeBienestarDirectorio": {
+      "title": "Directorio de colaboradores para Bienestar",
+      "description": "Nombres y cumpleaños de colaboradores activos por proyecto.",
+      "type": "object",
+      "properties": {
+        "perfilId": { "type": "string", "maxLength": 128 },
+        "proyecto": { "type": "string", "maxLength": 120 },
+        "activos": { "type": "array" }
+      }
+    },
+    "GeBienestarAcceso": {
+      "title": "Acceso de colaborador en Bienestar",
+      "description": "Documento indexado por hash SHA-256 de identidad para acceso del colaborador.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "perfilId": { "type": "string", "maxLength": 128 },
+        "idHash": { "type": "string", "maxLength": 128 },
+        "nombre": { "type": "string", "maxLength": 140 },
+        "activo": { "type": "boolean" },
+        "passwordHash": { "type": "string", "maxLength": 256 }
+      },
+      "required": ["perfilId", "activo"]
+    },
+    "GePermisoEstado": {
+      "title": "Estado de solicitud de permiso",
+      "description": "Seguimiento por código único de permisos laborales para Bienestar y Gestión de Empleados.",
+      "type": "object",
+      "properties": {
+        "codigo": { "type": "string", "maxLength": 64 },
+        "perfilId": { "type": "string", "maxLength": 128 },
+        "estado": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["codigo", "estado"]
+    }
+  },
+  "firestore": {
+    "/test/connection": {
+      "schema": { "$ref": "#/entities/SupConfig" },
+      "description": "Verificación de conectividad con Firestore."
+    },
+    "/sup_admins/{uid}": {
+      "schema": { "$ref": "#/entities/SupAdmin" },
+      "description": "Registro heredado de UIDs administradores."
+    },
+    "/sup_usuarios/{uid}": {
+      "schema": { "$ref": "#/entities/SupUsuario" },
+      "description": "Perfiles de administradores y supervisores."
+    },
+    "/sup_usuarios/{uid}/private/info": {
+      "schema": { "$ref": "#/entities/SupUsuarioPrivado" },
+      "description": "Información privada (correo) aislada por usuario."
+    },
+    "/sup_supervisores/{supId}": {
+      "schema": { "$ref": "#/entities/SupSupervisor" },
+      "description": "Catálogo de supervisores."
+    },
+    "/sup_accesos/{emailId}": {
+      "schema": { "$ref": "#/entities/SupAcceso" },
+      "description": "Lista blanca de correos autorizados para supervisores y administradores."
+    },
+    "/sup_clientes_accesos/{emailId}": {
+      "schema": { "$ref": "#/entities/SupClienteAcceso" },
+      "description": "Accesos autorizados del Portal de Clientes."
+    },
+    "/sup_capital_humano_accesos/{emailId}": {
+      "schema": { "$ref": "#/entities/SupCapitalHumanoAcceso" },
+      "description": "Accesos autorizados de Capital Humano."
+    },
+    "/sup_config/{configId}": {
+      "schema": { "$ref": "#/entities/SupConfig" },
+      "description": "Políticas y marcadores globales del sistema."
+    },
+    "/sup_editor/{docId}": {
+      "schema": { "$ref": "#/entities/SupEditorCatalogos" },
+      "description": "Catálogos publicados y permisos delegados de administradores."
+    },
+    "/sup_editor_historial/{versionId}": {
+      "schema": { "$ref": "#/entities/SupEditorHistorial" },
+      "description": "Historial de publicaciones del Editor de Configuración."
+    },
+    "/sup_metricas_uso/{fechaId}": {
+      "schema": { "$ref": "#/entities/SupMetricaUso" },
+      "description": "Métricas diarias de uso de Firestore."
+    },
+    "/sup_bandeja/{supKey}/cambios/{cambioId}": {
+      "schema": { "$ref": "#/entities/SupBandejaCambio" },
+      "description": "Notificaciones incrementales por supervisor."
+    },
+    "/sup_programaciones/{progId}": {
+      "schema": { "$ref": "#/entities/SupProgramacion" },
+      "description": "Programaciones de supervisiones."
+    },
+    "/sup_reportes/{reporteId}": {
+      "schema": { "$ref": "#/entities/SupReporte" },
+      "description": "Reportes de supervisión registrados."
+    },
+    "/sup_hallazgos/{hallazgoId}": {
+      "schema": { "$ref": "#/entities/SupHallazgo" },
+      "description": "Hallazgos de supervisión y su ciclo de cierre."
+    },
+    "/ge_perfiles/{perfilId}": {
+      "schema": { "$ref": "#/entities/GePerfil" },
+      "description": "Perfiles de proyectos de Gestión de Empleados."
+    },
+    "/ge_perfiles/{perfilId}/datos/{bucketId}": {
+      "schema": { "$ref": "#/entities/GePerfilBucket" },
+      "description": "Buckets de datos operativos de Gestión de Empleados."
+    },
+    "/ge_perfiles/{perfilId}/bienestar_inbox/{itemId}": {
+      "schema": { "$ref": "#/entities/GeBienestarInbox" },
+      "description": "Bandeja de entrada de envíos desde la app de Bienestar."
+    },
+    "/ge_historial/{mesId}": {
+      "schema": { "$ref": "#/entities/GeHistorial" },
+      "description": "Auditoría mensual de Gestión de Empleados."
+    },
+    "/ge_bienestar_catalogo/{docId}": {
+      "schema": { "$ref": "#/entities/GeBienestarCatalogo" },
+      "description": "Catálogo público de proyectos para Bienestar."
+    },
+    "/ge_bienestar_directorio/{perfilId}": {
+      "schema": { "$ref": "#/entities/GeBienestarDirectorio" },
+      "description": "Directorio de colaboradores activos por proyecto para Bienestar."
+    },
+    "/ge_bienestar_accesos/{accesoId}": {
+      "schema": { "$ref": "#/entities/GeBienestarAcceso" },
+      "description": "Accesos de colaboradores en Bienestar indexados por hash."
+    },
+    "/ge_permisos_estado/{codigo}": {
+      "schema": { "$ref": "#/entities/GePermisoEstado" },
+      "description": "Estado de solicitudes de permiso por código único."
+    }
+  }
+}

@@ -1116,6 +1116,7 @@ async function guardarAtencionHallazgo() {
             await window.SUPERVISION_FB.actualizarHallazgo(idHallazgo, {
                 estado,
                 supervisor: hallazgoEditando.supervisor || (sesionSupervision && sesionSupervision.supervisor) || '',
+                supervisorUid: hallazgoEditando.supervisorUid || '',
                 responsable: hallazgoEditando.responsable || '',
                 accionCorrectiva,
                 cerradoPor: '',
@@ -1218,7 +1219,15 @@ async function guardarAtencionHallazgo() {
         const mensajeMostrar = esErrorTecnicoPermiso
             ? 'No tienes permisos para actualizar este hallazgo en este momento. Intenta cerrar sesión y volver a entrar, o solicita al administrador que revise el hallazgo.'
             : (rawMsg || 'Error de conexión al guardar la actualización.');
-        Swal.fire('No se pudo guardar', mensajeMostrar, 'error');
+        const diagFooter = e && e.diagCode
+            ? `<div style="font-size:0.72rem;color:#64748b;word-break:break-word;">Ref: ${escapeHtml(e.diagCode)}</div>`
+            : '';
+        Swal.fire({
+            icon: 'error',
+            title: 'No se pudo guardar',
+            text: mensajeMostrar,
+            footer: diagFooter || undefined
+        });
     }
 }
 
