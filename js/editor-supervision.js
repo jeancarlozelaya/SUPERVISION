@@ -32,6 +32,7 @@
     let sortableOpcionesLista = null;
     let sortableSitioActivas = null;
     let sortableSitioCatalogo = null;
+    let pendingSitioDropTimer = null;
 
     let modalPaginaBs = null;
     let modalFiltroBs = null;
@@ -2514,15 +2515,12 @@
             selSub.disabled = true;
         } else {
             selSub.disabled = false;
-            selSub.innerHTML = `<option value="">— Selecciona una sub-ubicación —</option>` +
-                `<option value="${SITIO_ALL_OPT}">Todas las sub-ubicaciones (${subs.length})</option>` +
+            selSub.innerHTML = `<option value="${SITIO_ALL_OPT}">Todas las sub-ubicaciones (${subs.length})</option>` +
                 subs.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-            if (preferSub === SITIO_ALL_OPT) {
-                selSub.value = SITIO_ALL_OPT;
-            } else if (preferSub && subs.includes(preferSub)) {
+            if (preferSub && subs.includes(preferSub)) {
                 selSub.value = preferSub;
             } else {
-                selSub.value = '';
+                selSub.value = SITIO_ALL_OPT;
             }
         }
         renderChecklistPaginasSitio();
@@ -2593,14 +2591,96 @@
         return false;
     }
 
-    function destruirSortablesSitio() {
-        if (sortableSitioActivas) {
-            try { sortableSitioActivas.destroy(); } catch (e) {}
-            sortableSitioActivas = null;
+    function programarCambioOrdenDesdeDrag(payload) {
+        if (pendingSitioDropTimer) {
+            clearTimeout(pendingSitioDropTimer);
+            pendingSitioDropTimer = null;
         }
-        if (sortableSitioCatalogo) {
-            try { sortableSitioCatalogo.destroy(); } catch (e) {}
-            sortableSitioCatalogo = null;
+        // Diferir el guardado y re-renderizado fuera del ciclo síncrono _onDrop() de SortableJS
+        // para que SortableJS ejecute _nulling() y onEnd sin corromper su estado interno (dragEl).
+        pendingSitioDropTimer = setTimeout(() => {
+            pendingSitioDropTimer = null;
+            aplicarCambioOrdenSitio(payload);
+        }, 0);
+    }
+
+    function asegurarSortablesSitio(contActivas, contCatalogo) {
+        if (!window.Sortable || !contActivas || !contCatalogo) return;
+
+        const isCoarsePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        const commonDragOpts = isCoarsePointer
+            ? { handle: '.sp-drag-handle' }
+            : { filter: 'button, a, input, select, .sp-card-actions', preventOnFilter: false };
+
+        const leerOrdenActualActivas = () => Array.from(contActivas.querySelectorAll('[data-page-id]'))
+            .map(el => el.getAttribute('data-page-id'))
+            .filter(Boolean);
+
+        const limpiarHighlightDrag = () => {
+            contActivas.classList.remove('is-drag-target');
+            contCatalogo.classList.remove('is-drag-target');
+        };
+
+        if (!sortableSitioActivas || sortableSitioActivas.el !== contActivas) {
+            if (sortableSitioActivas) {
+                try { sortableSitioActivas.destroy(); } catch (e) {}
+                sortableSitioActivas = null;
+            }
+            sortableSitioActivas = new Sortable(contActivas, {
+                group: { name: 'sitio-paginas-builder', pull: true, put: true },
+                draggable: '.sp-card',
+                animation: 170,
+                ghostClass: 'sp-ghost',
+                chosenClass: 'sp-chosen',
+                emptyInsertThreshold: 36,
+                ...commonDragOpts,
+                onStart: () => {
+                    contCatalogo.classList.add('is-drag-target');
+                },
+                onAdd: (evt) => {
+                    const addedId = evt.item?.getAttribute('data-page-id') || '';
+                    const nuevoOrden = leerOrdenActualActivas();
+                    limpiarHighlightDrag();
+                    programarCambioOrdenDesdeDrag({ tipo: 'add', pageId: addedId, ordenCompleto: nuevoOrden });
+                },
+                onUpdate: () => {
+                    const nuevoOrden = leerOrdenActualActivas();
+                    limpiarHighlightDrag();
+                    programarCambioOrdenDesdeDrag({ tipo: 'reorder', ordenCompleto: nuevoOrden });
+                },
+                onRemove: (evt) => {
+                    const removedId = evt.item?.getAttribute('data-page-id') || '';
+                    const nuevoOrden = leerOrdenActualActivas();
+                    limpiarHighlightDrag();
+                    programarCambioOrdenDesdeDrag({ tipo: 'remove', pageId: removedId, ordenCompleto: nuevoOrden });
+                },
+                onEnd: () => {
+                    limpiarHighlightDrag();
+                }
+            });
+        }
+
+        if (!sortableSitioCatalogo || sortableSitioCatalogo.el !== contCatalogo) {
+            if (sortableSitioCatalogo) {
+                try { sortableSitioCatalogo.destroy(); } catch (e) {}
+                sortableSitioCatalogo = null;
+            }
+            sortableSitioCatalogo = new Sortable(contCatalogo, {
+                group: { name: 'sitio-paginas-builder', pull: true, put: true },
+                draggable: '.sp-card',
+                sort: false,
+                animation: 170,
+                ghostClass: 'sp-ghost',
+                chosenClass: 'sp-chosen',
+                emptyInsertThreshold: 36,
+                ...commonDragOpts,
+                onStart: () => {
+                    contActivas.classList.add('is-drag-target');
+                },
+                onEnd: () => {
+                    limpiarHighlightDrag();
+                }
+            });
         }
     }
 
@@ -2695,7 +2775,8 @@
         const lblFinalStep = document.getElementById('lblSitioPagFinalStep');
         if (!contActivas || !contCatalogo) return;
 
-        destruirSortablesSitio();
+        contActivas.classList.remove('is-drag-target');
+        contCatalogo.classList.remove('is-drag-target');
 
         const { proy, ubi, sub, alcance, esDestinoFinal, faltante, esTodasUbis, esTodasSubs } = obtenerDestinoSitioPag();
         if (!proy) {
@@ -2925,57 +3006,8 @@
             }).join('');
         }
 
-        // Inicializar SortableJS bidireccional (Derecha → Izquierda para agregar en la posición exacta, e Izquierda para reordenar)
-        if (window.Sortable) {
-            const isCoarsePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-            const commonDragOpts = isCoarsePointer
-                ? { handle: '.sp-drag-handle' }
-                : { filter: 'button, a, input, select, .sp-card-actions', preventOnFilter: false };
-
-            const leerOrdenActualActivas = () => Array.from(contActivas.querySelectorAll('[data-page-id]'))
-                .map(el => el.getAttribute('data-page-id'))
-                .filter(Boolean);
-
-            sortableSitioActivas = new Sortable(contActivas, {
-                group: { name: 'sitio-paginas-builder', pull: true, put: true },
-                draggable: '.sp-card',
-                animation: 170,
-                ghostClass: 'sp-ghost',
-                chosenClass: 'sp-chosen',
-                emptyInsertThreshold: 36,
-                ...commonDragOpts,
-                onAdd: (evt) => {
-                    const addedId = evt.item?.getAttribute('data-page-id') || '';
-                    const nuevoOrden = leerOrdenActualActivas();
-                    aplicarCambioOrdenSitio({ tipo: 'add', pageId: addedId, ordenCompleto: nuevoOrden });
-                },
-                onUpdate: () => {
-                    const nuevoOrden = leerOrdenActualActivas();
-                    aplicarCambioOrdenSitio({ tipo: 'reorder', ordenCompleto: nuevoOrden });
-                },
-                onRemove: (evt) => {
-                    const removedId = evt.item?.getAttribute('data-page-id') || '';
-                    const nuevoOrden = leerOrdenActualActivas();
-                    aplicarCambioOrdenSitio({ tipo: 'remove', pageId: removedId, ordenCompleto: nuevoOrden });
-                }
-            });
-
-            sortableSitioCatalogo = new Sortable(contCatalogo, {
-                group: { name: 'sitio-paginas-builder', pull: true, put: true },
-                draggable: '.sp-card',
-                sort: false,
-                animation: 170,
-                ghostClass: 'sp-ghost',
-                chosenClass: 'sp-chosen',
-                ...commonDragOpts,
-                onStart: () => {
-                    contActivas.classList.add('is-drag-target');
-                },
-                onEnd: () => {
-                    contActivas.classList.remove('is-drag-target');
-                }
-            });
-        }
+        // Asegurar instancias persistentes de SortableJS bidireccional (sin destruirlas en cada render)
+        asegurarSortablesSitio(contActivas, contCatalogo);
     }
 
     function obtenerOrdenActualSitioActual() {
@@ -3247,9 +3279,10 @@
             paginas: cleanIds
         };
 
+        const normArr = (a) => (Array.isArray(a) && a.length > 0) ? a : null;
         const dupIdx = configDraft.filtros[proy].findIndex(r =>
-            JSON.stringify(r.ubicaciones || null) === JSON.stringify(ubicaciones) &&
-            JSON.stringify(r.subUbicaciones || null) === JSON.stringify(subUbicaciones)
+            JSON.stringify(normArr(r.ubicaciones)) === JSON.stringify(ubicaciones) &&
+            JSON.stringify(normArr(r.subUbicaciones)) === JSON.stringify(subUbicaciones)
         );
         if (dupIdx >= 0) {
             configDraft.filtros[proy][dupIdx] = nuevaRegla;
@@ -3399,14 +3432,19 @@
         });
 
         const titleById = new Map(getPaginasConfigurables().map(p => [p.id, p.titulo]));
+        const destActual = obtenerDestinoSitioPag();
+        const exactActualIdx = (destActual.proy === proy && destActual.esDestinoFinal)
+            ? buscarReglaExactaFiltro(proy, destActual.alcance, destActual.ubi, destActual.sub)
+            : -1;
 
         cont.innerHTML = indexed.map(({ regla, idx, meta }) => {
             const ids = Array.isArray(regla.paginas) ? regla.paginas : [];
             const chips = ids.slice(0, 4).map(pid => `<span class="tag-chip tag-slate">${escapeHtml(titleById.get(pid) || pid)}</span>`).join('');
             const extra = ids.length > 4 ? `<span class="tag-chip tag-green">+${ids.length - 4} más</span>` : '';
+            const isSelectedRule = idx === exactActualIdx;
 
             return `
-                <div class="item-row selectable" data-select-filtro-inline="${idx}">
+                <div class="item-row selectable ${isSelectedRule ? 'selected' : ''}" data-select-filtro-inline="${idx}">
                     <div class="item-main">
                         <div class="item-text">
                             <div class="item-title d-flex align-items-center gap-2 flex-wrap">
@@ -5237,9 +5275,11 @@
         });
         document.getElementById('sitioPagUbicacionSelect')?.addEventListener('change', () => {
             actualizarSelectSitioPagSub();
+            renderListaFiltrosProyecto();
         });
         document.getElementById('sitioPagSubUbicacionSelect')?.addEventListener('change', () => {
             renderChecklistPaginasSitio();
+            renderListaFiltrosProyecto();
         });
         document.getElementById('buscarPaginaSitioInput')?.addEventListener('input', renderChecklistPaginasSitio);
 
@@ -5327,6 +5367,7 @@
                 const u = (!uRaw && ubis.length > 0) ? SITIO_ALL_OPT : uRaw;
                 const s = (uRaw && !sRaw && subs.length > 0) ? SITIO_ALL_OPT : sRaw;
                 actualizarSelectSitioPagUbi(u, s);
+                renderListaFiltrosProyecto();
                 document.getElementById('tab-filtros')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
         });
