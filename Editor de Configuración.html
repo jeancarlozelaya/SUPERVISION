@@ -26,7 +26,7 @@
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" defer></script>
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="css/editor-supervision.css?v=3.8.0">
+    <link rel="stylesheet" href="css/editor-supervision.css?v=3.8.2">
     <link rel="stylesheet" href="css/supervision-theme.css?v=3.7.5">
     <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
     <script src="js/endpoints.js"></script>
@@ -365,13 +365,18 @@
                             <div>
                                 <h2 class="editor-card-title"><i class="fas fa-filter"></i>Reglas personalizadas del proyecto</h2>
                                 <div class="small text-muted mt-1">
-                                    Haz clic en cualquier regla para cargarla arriba y editar sus páginas u orden. Prioridad: <strong>Sub-Ubicación</strong> &gt; <strong>Ubicación</strong> &gt; <strong>Proyecto</strong>.
+                                    Presiona <strong>Editar orden</strong> para cargar cualquier regla en el organizador de arriba, o usa el ícono <i class="fas fa-pen"></i> / <strong>Nueva regla</strong> para editarla en ventana rápida. Prioridad: <strong>Sub-Ubicación</strong> &gt; <strong>Ubicación</strong> &gt; <strong>Proyecto</strong>.
                                 </div>
                             </div>
-                            <div id="wrapFiltroUbicacionLista" style="display:none; min-width:200px;">
-                                <select class="form-select form-select-sm" id="filtroUbicacionFilterSelect">
-                                    <option value="">Todas las ubicaciones</option>
-                                </select>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <div id="wrapFiltroUbicacionLista" style="display:none; min-width:190px;">
+                                    <select class="form-select form-select-sm" id="filtroUbicacionFilterSelect">
+                                        <option value="">Todas las ubicaciones</option>
+                                    </select>
+                                </div>
+                                <button type="button" class="btn btn-primary btn-sm" id="btnNuevoFiltro">
+                                    <i class="fas fa-plus me-1"></i>Nueva regla
+                                </button>
                             </div>
                         </div>
                         <div class="sp-rules-grid" id="listaFiltrosProyecto"></div>
@@ -853,6 +858,6 @@
     </div>
 
     <!-- Script principal del Editor -->
-    <script src="js/editor-supervision.js?v=3.8.1" defer></script>
+    <script src="js/editor-supervision.js?v=3.8.2" defer></script>
 </body>
 </html>

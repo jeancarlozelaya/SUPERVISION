@@ -33,6 +33,7 @@
     let sortableSitioActivas = null;
     let sortableSitioCatalogo = null;
     let pendingSitioDropTimer = null;
+    let pendingSitioDropOp = null;
 
     let modalPaginaBs = null;
     let modalFiltroBs = null;
@@ -2470,8 +2471,11 @@
                 ubis.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
             if (preferUbi === SITIO_ALL_OPT) {
                 selUbi.value = SITIO_ALL_OPT;
-            } else if (preferUbi && ubis.includes(preferUbi)) {
-                selUbi.value = preferUbi;
+            } else if (preferUbi) {
+                const matchExact = ubis.includes(preferUbi)
+                    ? preferUbi
+                    : (ubis.find(x => x.trim().toLowerCase() === String(preferUbi).trim().toLowerCase()) || '');
+                selUbi.value = matchExact;
             } else {
                 selUbi.value = '';
             }
@@ -2591,26 +2595,66 @@
         return false;
     }
 
-    function programarCambioOrdenDesdeDrag(payload) {
+    function ejecutarDropSitioPendiente({ inmediato = false } = {}) {
+        if (!pendingSitioDropOp) return;
+        const op = pendingSitioDropOp;
+        pendingSitioDropOp = null;
         if (pendingSitioDropTimer) {
             clearTimeout(pendingSitioDropTimer);
             pendingSitioDropTimer = null;
         }
-        // Diferir el guardado y re-renderizado fuera del ciclo síncrono _onDrop() de SortableJS
-        // para que SortableJS ejecute _nulling() y onEnd sin corromper su estado interno (dragEl).
+        if (inmediato) {
+            aplicarCambioOrdenSitio(op);
+            return;
+        }
+        // Esperar al siguiente frame después de onEnd para que SortableJS termine
+        // _nulling(), limpie el clon flotante de document.body y desenganche listeners.
         pendingSitioDropTimer = setTimeout(() => {
             pendingSitioDropTimer = null;
-            aplicarCambioOrdenSitio(payload);
-        }, 0);
+            aplicarCambioOrdenSitio(op);
+        }, 25);
+    }
+
+    function registrarDropSitio(payload) {
+        pendingSitioDropOp = {
+            ...payload,
+            destino: obtenerDestinoSitioPag()
+        };
+        // Respaldo por si algún navegador dispara onAdd/onUpdate/onRemove sin onEnd
+        if (pendingSitioDropTimer) {
+            clearTimeout(pendingSitioDropTimer);
+            pendingSitioDropTimer = null;
+        }
+        pendingSitioDropTimer = setTimeout(() => {
+            pendingSitioDropTimer = null;
+            if (pendingSitioDropOp) {
+                const op = pendingSitioDropOp;
+                pendingSitioDropOp = null;
+                aplicarCambioOrdenSitio(op);
+            }
+        }, 120);
     }
 
     function asegurarSortablesSitio(contActivas, contCatalogo) {
         if (!window.Sortable || !contActivas || !contCatalogo) return;
 
         const isCoarsePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-        const commonDragOpts = isCoarsePointer
-            ? { handle: '.sp-drag-handle' }
-            : { filter: 'button, a, input, select, .sp-card-actions', preventOnFilter: false };
+        // forceFallback + fallbackOnBody evita el bug de HTML5 Drag & Drop nativo de Chrome/Edge
+        // donde reconstruir el DOM tras arrastrar entre contenedores con scroll congela futuros arrastres.
+        const commonDragOpts = {
+            forceFallback: true,
+            fallbackOnBody: true,
+            fallbackClass: 'sp-fallback',
+            fallbackTolerance: 4,
+            scroll: true,
+            scrollSensitivity: 55,
+            scrollSpeed: 12,
+            bubbleScroll: true,
+            swapThreshold: 0.65,
+            ...(isCoarsePointer
+                ? { handle: '.sp-drag-handle' }
+                : { filter: 'button, a, input, select, .sp-card-actions', preventOnFilter: false })
+        };
 
         const leerOrdenActualActivas = () => Array.from(contActivas.querySelectorAll('[data-page-id]'))
             .map(el => el.getAttribute('data-page-id'))
@@ -2629,7 +2673,7 @@
             sortableSitioActivas = new Sortable(contActivas, {
                 group: { name: 'sitio-paginas-builder', pull: true, put: true },
                 draggable: '.sp-card',
-                animation: 170,
+                animation: 150,
                 ghostClass: 'sp-ghost',
                 chosenClass: 'sp-chosen',
                 emptyInsertThreshold: 36,
@@ -2641,21 +2685,22 @@
                     const addedId = evt.item?.getAttribute('data-page-id') || '';
                     const nuevoOrden = leerOrdenActualActivas();
                     limpiarHighlightDrag();
-                    programarCambioOrdenDesdeDrag({ tipo: 'add', pageId: addedId, ordenCompleto: nuevoOrden });
+                    registrarDropSitio({ tipo: 'add', pageId: addedId, ordenCompleto: nuevoOrden });
                 },
                 onUpdate: () => {
                     const nuevoOrden = leerOrdenActualActivas();
                     limpiarHighlightDrag();
-                    programarCambioOrdenDesdeDrag({ tipo: 'reorder', ordenCompleto: nuevoOrden });
+                    registrarDropSitio({ tipo: 'reorder', ordenCompleto: nuevoOrden });
                 },
                 onRemove: (evt) => {
                     const removedId = evt.item?.getAttribute('data-page-id') || '';
                     const nuevoOrden = leerOrdenActualActivas();
                     limpiarHighlightDrag();
-                    programarCambioOrdenDesdeDrag({ tipo: 'remove', pageId: removedId, ordenCompleto: nuevoOrden });
+                    registrarDropSitio({ tipo: 'remove', pageId: removedId, ordenCompleto: nuevoOrden });
                 },
                 onEnd: () => {
                     limpiarHighlightDrag();
+                    ejecutarDropSitioPendiente();
                 }
             });
         }
@@ -2669,7 +2714,7 @@
                 group: { name: 'sitio-paginas-builder', pull: true, put: true },
                 draggable: '.sp-card',
                 sort: false,
-                animation: 170,
+                animation: 150,
                 ghostClass: 'sp-ghost',
                 chosenClass: 'sp-chosen',
                 emptyInsertThreshold: 36,
@@ -2679,6 +2724,7 @@
                 },
                 onEnd: () => {
                     limpiarHighlightDrag();
+                    ejecutarDropSitioPendiente();
                 }
             });
         }
@@ -2799,10 +2845,23 @@
                 banner.classList.add('is-inherited');
             }
             if (faltante === 'ubicacion') {
-                if (bannerTxt) bannerTxt.innerHTML = `<strong>${escapeHtml(proy)}</strong> tiene ubicaciones configuradas. Selecciona una <strong>Ubicación</strong> o <strong>Todas las ubicaciones</strong> arriba para organizar sus páginas.`;
+                const ubisProy = Array.isArray(configDraft.proyectos[proy]) ? configDraft.proyectos[proy] : [];
+                if (bannerTxt) bannerTxt.innerHTML = `<strong>${escapeHtml(proy)}</strong> tiene ${ubisProy.length} ubicaciones. Elige abajo una <strong>Ubicación</strong> o <strong>Todas las ubicaciones</strong> para organizar sus páginas.`;
                 if (emptyPrompt) {
+                    const quickBtns = `
+                        <div class="sp-quick-sites">
+                            <button type="button" class="sp-quick-site-btn is-all" data-sp-quick-ubi="${SITIO_ALL_OPT}">
+                                <i class="fas fa-layer-group"></i>Todas las ubicaciones (${ubisProy.length})
+                            </button>
+                            ${ubisProy.map(u => `
+                                <button type="button" class="sp-quick-site-btn" data-sp-quick-ubi="${escapeHtml(u)}">
+                                    <i class="fas fa-map-marker-alt"></i>${escapeHtml(u)}
+                                </button>
+                            `).join('')}
+                        </div>
+                    `;
                     emptyPrompt.style.display = 'block';
-                    emptyPrompt.innerHTML = `<div class="empty-state"><i class="fas fa-map-marker-alt"></i>Selecciona una ubicación o "Todas las ubicaciones" de <strong>${escapeHtml(proy)}</strong> para elegir y ordenar sus páginas.</div>`;
+                    emptyPrompt.innerHTML = `<div class="empty-state"><i class="fas fa-map-marker-alt"></i><div>Selecciona una ubicación o <strong>Todas las ubicaciones</strong> de <strong>${escapeHtml(proy)}</strong>:</div>${quickBtns}</div>`;
                 }
             } else {
                 if (bannerTxt) bannerTxt.innerHTML = `<strong>${escapeHtml(proy)} · ${escapeHtml(ubi)}</strong> tiene sub-ubicaciones configuradas. Selecciona una <strong>Sub-Ubicación</strong> o <strong>Todas las sub-ubicaciones</strong> arriba para organizar sus páginas.`;
@@ -3050,15 +3109,16 @@
         configDraft.filtros[proy] = nuevas;
     }
 
-    function aplicarCambioOrdenSitio({ tipo = 'reorder', pageId = '', ordenCompleto = [] } = {}) {
-        const { proy, ubi, esDestinoFinal, esTodasUbis, esTodasSubs } = obtenerDestinoSitioPag();
+    function aplicarCambioOrdenSitio({ tipo = 'reorder', pageId = '', ordenCompleto = [], destino = null } = {}) {
+        const dest = destino || obtenerDestinoSitioPag();
+        const { proy, ubi, esDestinoFinal, esTodasUbis, esTodasSubs } = dest;
         if (!proy || !esDestinoFinal) return;
 
         const ordenLimpio = sanitizarOrdenPaginasSitio(ordenCompleto);
         const tieneHijas = (esTodasUbis || esTodasSubs) && tieneReglasHijasEnAlcance(proy, ubi, esTodasUbis, esTodasSubs);
 
         if (!tieneHijas) {
-            guardarPaginasSitioInline(ordenLimpio);
+            guardarPaginasSitioInline(ordenLimpio, dest);
             return;
         }
 
@@ -3227,8 +3287,8 @@
         guardarPaginasSitioInline(cleanIds);
     }
 
-    function guardarPaginasSitioInline(marcadas) {
-        const { proy, ubi, sub, alcance, esDestinoFinal } = obtenerDestinoSitioPag();
+    function guardarPaginasSitioInline(marcadas, destinoOverride = null) {
+        const { proy, ubi, sub, alcance, esDestinoFinal } = destinoOverride || obtenerDestinoSitioPag();
         if (!proy || !esDestinoFinal) return;
 
         // Respetar estrictamente el orden personalizado definido por el usuario
@@ -3279,14 +3339,26 @@
             paginas: cleanIds
         };
 
+        // Reemplazar y deduplicar cualquier regla previa con exactamente el mismo alcance
         const normArr = (a) => (Array.isArray(a) && a.length > 0) ? a : null;
-        const dupIdx = configDraft.filtros[proy].findIndex(r =>
-            JSON.stringify(normArr(r.ubicaciones)) === JSON.stringify(ubicaciones) &&
-            JSON.stringify(normArr(r.subUbicaciones)) === JSON.stringify(subUbicaciones)
-        );
-        if (dupIdx >= 0) {
-            configDraft.filtros[proy][dupIdx] = nuevaRegla;
-        } else {
+        const keyUbi = JSON.stringify(ubicaciones);
+        const keySub = JSON.stringify(subUbicaciones);
+        let replaced = false;
+        configDraft.filtros[proy] = configDraft.filtros[proy].reduce((acc, r) => {
+            const sameScope =
+                JSON.stringify(normArr(r.ubicaciones)) === keyUbi &&
+                JSON.stringify(normArr(r.subUbicaciones)) === keySub;
+            if (sameScope) {
+                if (!replaced) {
+                    acc.push(nuevaRegla);
+                    replaced = true;
+                }
+            } else {
+                acc.push(r);
+            }
+            return acc;
+        }, []);
+        if (!replaced) {
             configDraft.filtros[proy].push(nuevaRegla);
         }
 
@@ -3459,6 +3531,12 @@
                         </div>
                     </div>
                     <div class="item-actions">
+                        <button type="button" class="btn-chip-action" data-select-filtro-inline="${idx}" title="Cargar arriba para arrastrar y ordenar páginas">
+                            <i class="fas fa-arrow-down-short-wide"></i><span>Editar orden</span>
+                        </button>
+                        <button type="button" class="btn-icon" data-edit-filtro-modal="${idx}" title="Editar regla en ventana rápida">
+                            <i class="fas fa-pen"></i>
+                        </button>
                         <button type="button" class="btn-icon danger" data-del-filtro="${idx}" title="Eliminar regla">
                             <i class="fas fa-trash"></i>
                         </button>
@@ -3687,10 +3765,21 @@
             subUbicaciones = [sub];
         }
 
-        const marcadas = Array.from(document.querySelectorAll('.chk-filtro-pag:checked')).map(el => el.value);
+        const marcadasRaw = Array.from(document.querySelectorAll('.chk-filtro-pag:checked')).map(el => el.value);
 
         if (!Array.isArray(configDraft.filtros[proy])) {
             configDraft.filtros[proy] = getReglasFiltroProyecto(proy);
+        }
+
+        const origRule = (editIdx >= 0 && configDraft.filtros[proy][editIdx]) ? configDraft.filtros[proy][editIdx] : null;
+        // Preservar el orden personalizado previo si esta regla ya tenía páginas ordenadas
+        let marcadas = marcadasRaw;
+        if (origRule && Array.isArray(origRule.paginas) && origRule.paginas.length) {
+            const setM = new Set(marcadasRaw);
+            const conservadas = origRule.paginas.filter(pid => setM.has(pid));
+            const vistas = new Set(conservadas);
+            const nuevas = marcadasRaw.filter(pid => !vistas.has(pid));
+            marcadas = [...conservadas, ...nuevas];
         }
 
         const nuevaRegla = {
@@ -3700,10 +3789,10 @@
             paginas: marcadas
         };
 
-        const origRule = (editIdx >= 0 && configDraft.filtros[proy][editIdx]) ? configDraft.filtros[proy][editIdx] : null;
+        const normArrModal = (a) => (Array.isArray(a) && a.length > 0) ? a : null;
         const mismoAlcanceQueOriginal = origRule
-            && JSON.stringify(origRule.ubicaciones || null) === JSON.stringify(ubicaciones)
-            && JSON.stringify(origRule.subUbicaciones || null) === JSON.stringify(subUbicaciones);
+            && JSON.stringify(normArrModal(origRule.ubicaciones)) === JSON.stringify(ubicaciones)
+            && JSON.stringify(normArrModal(origRule.subUbicaciones)) === JSON.stringify(subUbicaciones);
 
         if (mismoAlcanceQueOriginal) {
             configDraft.filtros[proy][editIdx] = nuevaRegla;
@@ -3729,8 +3818,8 @@
 
             // Reemplazar solo si ya existía exactamente el mismo alcance (sin sobrescribir reglas de otro nivel)
             const dupIdx = configDraft.filtros[proy].findIndex(r =>
-                JSON.stringify(r.ubicaciones || null) === JSON.stringify(ubicaciones) &&
-                JSON.stringify(r.subUbicaciones || null) === JSON.stringify(subUbicaciones)
+                JSON.stringify(normArrModal(r.ubicaciones)) === JSON.stringify(ubicaciones) &&
+                JSON.stringify(normArrModal(r.subUbicaciones)) === JSON.stringify(subUbicaciones)
             );
             if (dupIdx >= 0) {
                 configDraft.filtros[proy][dupIdx] = nuevaRegla;
@@ -5269,17 +5358,31 @@
         document.getElementById('btnNuevaPaginaDesdeSitio')?.addEventListener('click', () => abrirModalPagina(-1));
 
         document.getElementById('filtroProyectoSelect')?.addEventListener('change', () => {
+            ejecutarDropSitioPendiente({ inmediato: true });
             actualizarSelectSitioPagUbi();
             actualizarSelectFiltroUbicacionLista();
             renderListaFiltrosProyecto();
         });
         document.getElementById('sitioPagUbicacionSelect')?.addEventListener('change', () => {
+            ejecutarDropSitioPendiente({ inmediato: true });
             actualizarSelectSitioPagSub();
             renderListaFiltrosProyecto();
         });
         document.getElementById('sitioPagSubUbicacionSelect')?.addEventListener('change', () => {
+            ejecutarDropSitioPendiente({ inmediato: true });
             renderChecklistPaginasSitio();
             renderListaFiltrosProyecto();
+        });
+        document.getElementById('sitioPagEmptyPrompt')?.addEventListener('click', (e) => {
+            const btnQuickUbi = e.target.closest('[data-sp-quick-ubi]');
+            if (!btnQuickUbi) return;
+            const u = btnQuickUbi.getAttribute('data-sp-quick-ubi') || '';
+            const selUbi = document.getElementById('sitioPagUbicacionSelect');
+            if (selUbi && u) {
+                selUbi.value = u;
+                actualizarSelectSitioPagSub();
+                renderListaFiltrosProyecto();
+            }
         });
         document.getElementById('buscarPaginaSitioInput')?.addEventListener('input', renderChecklistPaginasSitio);
 
@@ -5354,8 +5457,11 @@
         document.getElementById('listaFiltrosProyecto')?.addEventListener('click', (e) => {
             const btnDel = e.target.closest('[data-del-filtro]');
             if (btnDel) { e.stopPropagation(); eliminarFiltro(parseInt(btnDel.getAttribute('data-del-filtro'), 10)); return; }
+            const btnEditModal = e.target.closest('[data-edit-filtro-modal]');
+            if (btnEditModal) { e.stopPropagation(); abrirModalFiltro(parseInt(btnEditModal.getAttribute('data-edit-filtro-modal'), 10)); return; }
             const rowRule = e.target.closest('[data-select-filtro-inline]');
             if (rowRule) {
+                ejecutarDropSitioPendiente({ inmediato: true });
                 const proy = document.getElementById('filtroProyectoSelect')?.value || '';
                 const idx = parseInt(rowRule.getAttribute('data-select-filtro-inline'), 10);
                 const regla = getReglasFiltroProyecto(proy)[idx];

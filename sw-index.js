@@ -2,7 +2,7 @@
 // Service Worker dedicado para el módulo independiente de Supervisión (PIBRISA)
 // Garantiza funcionamiento completo sin conexión para el Menú y Reporte de Supervisión.
 
-const CACHE_SHELL = 'pibrisa-sup-shell-v1.2.7';
+const CACHE_SHELL = 'pibrisa-sup-shell-v1.2.8';
 const CACHE_CDN = 'pibrisa-sup-cdn-v1.1.1';
 const CACHE_API = 'pibrisa-sup-api-v1.1.1';
 

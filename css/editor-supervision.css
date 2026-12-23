@@ -1816,6 +1816,12 @@ html.modo-oscuro .geo-map-sw-btn.active {
     border-radius: 10px;
     border: 1px solid var(--border);
     background: var(--surface);
+    transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+.sp-catalog-list.is-drag-target {
+    border-color: #f59e0b;
+    background: rgba(245, 158, 11, 0.05);
+    box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.16);
 }
 
 .sp-card {
@@ -1980,6 +1986,47 @@ html.modo-oscuro .geo-map-sw-btn.active {
     box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
     border-color: var(--secondary-color) !important;
 }
+.sp-fallback {
+    opacity: 0.94 !important;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.24) !important;
+    border-color: var(--secondary-color) !important;
+    background: var(--surface) !important;
+    z-index: 9999 !important;
+    pointer-events: none !important;
+    cursor: grabbing !important;
+}
+
+.sp-quick-sites {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+.sp-quick-site-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-main);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.14s ease;
+}
+.sp-quick-site-btn:hover {
+    border-color: var(--secondary-color);
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+.sp-quick-site-btn.is-all {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
 
 .sp-rules-grid {
     display: grid;
@@ -2073,6 +2120,21 @@ html.modo-oscuro .sp-fixed-step {
 html.modo-oscuro .sp-fixed-num {
     background: #334155;
     color: #94a3b8;
+}
+html.modo-oscuro .sp-catalog-list.is-drag-target {
+    border-color: #f59e0b;
+    background: rgba(245, 158, 11, 0.12);
+}
+html.modo-oscuro .sp-quick-site-btn {
+    background: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+html.modo-oscuro .sp-quick-site-btn:hover,
+html.modo-oscuro .sp-quick-site-btn.is-all {
+    background: rgba(37, 99, 235, 0.24);
+    border-color: #3b82f6;
+    color: #93c5fd;
 }
 
 @media (max-width: 960px) {
