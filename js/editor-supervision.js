@@ -30,6 +30,8 @@
     let sortablePreguntas = null;
     let sortableSubUbi = null;
     let sortableOpcionesLista = null;
+    let sortableSitioActivas = null;
+    let sortableSitioCatalogo = null;
 
     let modalPaginaBs = null;
     let modalFiltroBs = null;
@@ -766,7 +768,7 @@
             }
         });
 
-        // 5. Filtros
+        // 5. Filtros / Orden por Sitio
         const allFiltroProys = new Set([...Object.keys(base.filtros || {}), ...Object.keys(draft.filtros || {})]);
         allFiltroProys.forEach(p => {
             const bF = base.filtros?.[p] || [];
@@ -775,7 +777,10 @@
                 const bLen = Array.isArray(bF) ? bF.length : 1;
                 const dLen = Array.isArray(dF) ? dF.length : 1;
                 const tipo = dLen > bLen ? 'add' : (dLen < bLen ? 'del' : 'mod');
-                cambios.push({ tipo, cat: 'Filtros', texto: `${p}: ${bLen} → ${dLen} reglas de filtro` });
+                const detalle = bLen === dLen
+                    ? `${p}: páginas u orden por sitio actualizado (${dLen} regla${dLen === 1 ? '' : 's'})`
+                    : `${p}: ${bLen} → ${dLen} reglas de páginas por sitio`;
+                cambios.push({ tipo, cat: 'Orden por Sitio', texto: detalle });
             }
         });
 
@@ -2588,45 +2593,151 @@
         return false;
     }
 
+    function destruirSortablesSitio() {
+        if (sortableSitioActivas) {
+            try { sortableSitioActivas.destroy(); } catch (e) {}
+            sortableSitioActivas = null;
+        }
+        if (sortableSitioCatalogo) {
+            try { sortableSitioCatalogo.destroy(); } catch (e) {}
+            sortableSitioCatalogo = null;
+        }
+    }
+
+    function sanitizarOrdenPaginasSitio(ids) {
+        const validSet = new Set(getPaginasConfigurables().map(p => p.id));
+        const res = [];
+        const vistos = new Set();
+        (Array.isArray(ids) ? ids : []).forEach(id => {
+            if (!id || vistos.has(id) || !validSet.has(id)) return;
+            vistos.add(id);
+            res.push(id);
+        });
+        return res;
+    }
+
+    function ordenarListaSegunReferencia(listaActual, ordenReferencia) {
+        const arr = sanitizarOrdenPaginasSitio(listaActual);
+        const rank = new Map();
+        (Array.isArray(ordenReferencia) ? ordenReferencia : []).forEach((id, i) => {
+            if (!rank.has(id)) rank.set(id, i);
+        });
+        return arr
+            .map((id, origIdx) => ({ id, r: rank.has(id) ? rank.get(id) : (10000 + origIdx) }))
+            .sort((a, b) => a.r - b.r)
+            .map(x => x.id);
+    }
+
+    function calcularEstadoAgregadoHijos(proy, ubi, esTodasUbis, esTodasSubs, pags) {
+        const hijos = obtenerDestinosHijosSitio(proy, ubi, esTodasUbis, esTodasSubs);
+        const totalHijos = hijos.length;
+        const conteoPorPagina = new Map();
+        pags.forEach(p => conteoPorPagina.set(p.id, 0));
+
+        const secuenciaReferencia = [];
+        const vistosRef = new Set();
+        const registrarOrden = (ids) => {
+            (Array.isArray(ids) ? ids : []).forEach(pid => {
+                if (!vistosRef.has(pid) && conteoPorPagina.has(pid)) {
+                    vistosRef.add(pid);
+                    secuenciaReferencia.push(pid);
+                }
+            });
+        };
+
+        // Si existe regla base de proyecto o ubicación, usarla primero como guía de orden
+        const baseIdx = esTodasUbis
+            ? buscarReglaExactaFiltro(proy, 'proyecto', '', '')
+            : buscarReglaExactaFiltro(proy, 'ubicacion', ubi, '');
+        const reglas = getReglasFiltroProyecto(proy);
+        if (baseIdx >= 0 && Array.isArray(reglas[baseIdx]?.paginas)) {
+            registrarOrden(reglas[baseIdx].paginas);
+        }
+
+        hijos.forEach(h => {
+            const sim = resolverReglaFiltroSimulador(proy, h.ubi, h.sub);
+            const ids = (sim && Array.isArray(sim.paginas))
+                ? sim.paginas.filter(p => p.id !== 'pagina-1' && p.id !== 'pagina-final').map(p => p.id)
+                : pags.map(p => p.id);
+            registrarOrden(ids);
+            const setH = new Set(ids);
+            setH.forEach(pid => {
+                if (conteoPorPagina.has(pid)) {
+                    conteoPorPagina.set(pid, conteoPorPagina.get(pid) + 1);
+                }
+            });
+        });
+
+        // Asegurar cualquier página restante
+        pags.forEach(p => registrarOrden([p.id]));
+
+        const activasOrdenadas = secuenciaReferencia.filter(pid => (conteoPorPagina.get(pid) || 0) > 0);
+        return { hijos, totalHijos, conteoPorPagina, activasOrdenadas };
+    }
+
+    function irAPreguntasDePaginaDesdeSitio(areaKey) {
+        if (!areaKey) return;
+        selectedAreaKey = areaKey;
+        cambiarTab('paginas');
+        renderPreguntasTab();
+    }
+
     function renderChecklistPaginasSitio() {
-        const cont = document.getElementById('sitioPaginasChecklist');
+        const contActivas = document.getElementById('sitioPaginasActivas');
+        const contCatalogo = document.getElementById('sitioPaginasCatalogo');
+        const builderWrap = document.getElementById('sitioPagBuilderWrap');
+        const emptyPrompt = document.getElementById('sitioPagEmptyPrompt');
         const banner = document.getElementById('sitioPagBanner');
         const bannerTxt = document.getElementById('sitioPagBannerText');
         const btnQuitar = document.getElementById('btnSitioPagQuitarRegla');
         const lblCount = document.getElementById('lblSitioPagCount');
-        const toolbar = document.getElementById('sitioPagToolbar');
-        if (!cont) return;
+        const lblAvailCount = document.getElementById('lblSitioPagAvailCount');
+        const lblFinalStep = document.getElementById('lblSitioPagFinalStep');
+        if (!contActivas || !contCatalogo) return;
+
+        destruirSortablesSitio();
 
         const { proy, ubi, sub, alcance, esDestinoFinal, faltante, esTodasUbis, esTodasSubs } = obtenerDestinoSitioPag();
         if (!proy) {
-            if (toolbar) toolbar.style.display = 'none';
+            if (builderWrap) builderWrap.style.display = 'none';
+            if (emptyPrompt) {
+                emptyPrompt.style.display = 'block';
+                emptyPrompt.innerHTML = `<div class="empty-state"><i class="fas fa-building"></i>Crea o selecciona un proyecto primero.</div>`;
+            }
             if (btnQuitar) btnQuitar.style.display = 'none';
             if (banner) banner.classList.remove('is-custom', 'is-inherited');
             if (bannerTxt) bannerTxt.textContent = 'Crea o selecciona un proyecto primero.';
-            cont.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-building"></i>Crea o selecciona un proyecto primero.</div>`;
             return;
         }
 
         if (!esDestinoFinal) {
-            if (toolbar) toolbar.style.display = 'none';
+            if (builderWrap) builderWrap.style.display = 'none';
             if (btnQuitar) btnQuitar.style.display = 'none';
             if (banner) {
                 banner.classList.remove('is-custom');
                 banner.classList.add('is-inherited');
             }
             if (faltante === 'ubicacion') {
-                if (bannerTxt) bannerTxt.innerHTML = `<strong>${escapeHtml(proy)}</strong> tiene ubicaciones configuradas. Selecciona una <strong>Ubicación</strong> o <strong>Todas las ubicaciones</strong> arriba para elegir sus páginas.`;
-                cont.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-map-marker-alt"></i>Selecciona una ubicación o "Todas las ubicaciones" de <strong>${escapeHtml(proy)}</strong> para configurar sus páginas.</div>`;
+                if (bannerTxt) bannerTxt.innerHTML = `<strong>${escapeHtml(proy)}</strong> tiene ubicaciones configuradas. Selecciona una <strong>Ubicación</strong> o <strong>Todas las ubicaciones</strong> arriba para organizar sus páginas.`;
+                if (emptyPrompt) {
+                    emptyPrompt.style.display = 'block';
+                    emptyPrompt.innerHTML = `<div class="empty-state"><i class="fas fa-map-marker-alt"></i>Selecciona una ubicación o "Todas las ubicaciones" de <strong>${escapeHtml(proy)}</strong> para elegir y ordenar sus páginas.</div>`;
+                }
             } else {
-                if (bannerTxt) bannerTxt.innerHTML = `<strong>${escapeHtml(proy)} · ${escapeHtml(ubi)}</strong> tiene sub-ubicaciones configuradas. Selecciona una <strong>Sub-Ubicación</strong> o <strong>Todas las sub-ubicaciones</strong> arriba para elegir sus páginas.`;
-                cont.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><i class="fas fa-sitemap"></i>Selecciona una sub-ubicación o "Todas las sub-ubicaciones" de <strong>${escapeHtml(ubi)}</strong> para configurar sus páginas.</div>`;
+                if (bannerTxt) bannerTxt.innerHTML = `<strong>${escapeHtml(proy)} · ${escapeHtml(ubi)}</strong> tiene sub-ubicaciones configuradas. Selecciona una <strong>Sub-Ubicación</strong> o <strong>Todas las sub-ubicaciones</strong> arriba para organizar sus páginas.`;
+                if (emptyPrompt) {
+                    emptyPrompt.style.display = 'block';
+                    emptyPrompt.innerHTML = `<div class="empty-state"><i class="fas fa-sitemap"></i>Selecciona una sub-ubicación o "Todas las sub-ubicaciones" de <strong>${escapeHtml(ubi)}</strong> para elegir y ordenar sus páginas.</div>`;
+                }
             }
             return;
         }
 
-        if (toolbar) toolbar.style.display = 'flex';
+        if (emptyPrompt) emptyPrompt.style.display = 'none';
+        if (builderWrap) builderWrap.style.display = 'grid';
 
         const pags = getPaginasConfigurables();
+        const pageById = new Map(pags.map(p => [p.id, p]));
         const reglas = getReglasFiltroProyecto(proy);
         const exactIdx = buscarReglaExactaFiltro(proy, alcance, ubi, sub);
         const esPersonalizado = exactIdx >= 0;
@@ -2640,28 +2751,20 @@
         const tieneHijas = (esTodasUbis || esTodasSubs) && hijos.length > 0 && tieneReglasHijasEnAlcance(proy, ubi, esTodasUbis, esTodasSubs);
         const q = String(document.getElementById('buscarPaginaSitioInput')?.value || '').trim().toLowerCase();
 
-        if (tieneHijas) {
-            const totalHijos = hijos.length;
-            const conteoPorPagina = new Map();
-            pags.forEach(p => conteoPorPagina.set(p.id, 0));
+        let activasIds = [];
+        let conteoPorPagina = null;
+        let totalHijos = 0;
 
-            hijos.forEach(h => {
-                const sim = resolverReglaFiltroSimulador(proy, h.ubi, h.sub);
-                const ids = (sim && Array.isArray(sim.paginas))
-                    ? sim.paginas.filter(p => p.id !== 'pagina-1' && p.id !== 'pagina-final').map(p => p.id)
-                    : pags.map(p => p.id);
-                const setH = new Set(ids);
-                setH.forEach(pid => {
-                    if (conteoPorPagina.has(pid)) {
-                        conteoPorPagina.set(pid, conteoPorPagina.get(pid) + 1);
-                    }
-                });
-            });
+        if (tieneHijas) {
+            const agg = calcularEstadoAgregadoHijos(proy, ubi, esTodasUbis, esTodasSubs, pags);
+            totalHijos = agg.totalHijos;
+            conteoPorPagina = agg.conteoPorPagina;
+            activasIds = agg.activasOrdenadas;
 
             let enTodasCount = 0;
             let parcialesCount = 0;
-            pags.forEach(p => {
-                const c = conteoPorPagina.get(p.id) || 0;
+            activasIds.forEach(pid => {
+                const c = conteoPorPagina.get(pid) || 0;
                 if (c === totalHijos) enTodasCount++;
                 else if (c > 0) parcialesCount++;
             });
@@ -2672,98 +2775,227 @@
             }
             if (bannerTxt) {
                 const etiquetaTipo = esTodasSubs ? 'sub-ubicaciones' : 'ubicaciones';
-                bannerTxt.innerHTML = `<strong>${escapeHtml(destinoLabel)}:</strong> existen reglas individuales. Al marcar o desmarcar una página aquí, se agrega o quita en <strong>las ${totalHijos} ${etiquetaTipo}</strong> sin borrar las páginas propias de cada sitio.`;
+                bannerTxt.innerHTML = `<strong>${escapeHtml(destinoLabel)}:</strong> existen reglas individuales. Puedes arrastrar para reordenar, agregar o quitar páginas en <strong>las ${totalHijos} ${etiquetaTipo}</strong> manteniendo las páginas propias de cada sitio.`;
             }
-            if (btnQuitar) {
-                btnQuitar.style.display = 'inline-flex';
-            }
+            if (btnQuitar) btnQuitar.style.display = 'inline-flex';
             if (lblCount) {
                 lblCount.textContent = parcialesCount > 0
                     ? `${enTodasCount} en todas · ${parcialesCount} parcial${parcialesCount === 1 ? '' : 'es'}`
                     : `${enTodasCount} de ${pags.length} en todas`;
             }
+        } else {
+            if (esPersonalizado && Array.isArray(reglas[exactIdx]?.paginas)) {
+                activasIds = sanitizarOrdenPaginasSitio(reglas[exactIdx].paginas);
+            } else {
+                const sim = resolverReglaFiltroSimulador(proy, ubi, sub);
+                const heredadas = (sim && Array.isArray(sim.paginas))
+                    ? sim.paginas.filter(p => p.id !== 'pagina-1' && p.id !== 'pagina-final').map(p => p.id)
+                    : pags.map(p => p.id);
+                activasIds = sanitizarOrdenPaginasSitio(heredadas);
+            }
 
-            cont.innerHTML = pags.map(p => {
-                const count = conteoPorPagina.get(p.id) || 0;
-                const isAll = count === totalHijos;
-                const isPartial = count > 0 && count < totalHijos;
+            if (banner) {
+                banner.classList.remove('is-custom', 'is-inherited');
+                banner.classList.add(esPersonalizado ? 'is-custom' : 'is-inherited');
+            }
+            if (bannerTxt) {
+                if (esPersonalizado && activasIds.length === 0) {
+                    bannerTxt.innerHTML = `<strong>Orden propio (sin páginas):</strong> ${escapeHtml(destinoLabel)} saltará directo de Ubicación a Comentarios Finales.`;
+                } else if (esPersonalizado) {
+                    bannerTxt.innerHTML = `<strong>Orden propio activo:</strong> ${escapeHtml(destinoLabel)} mostrará estas <strong>${activasIds.length}</strong> página${activasIds.length === 1 ? '' : 's'} en este orden exacto.`;
+                } else {
+                    bannerTxt.innerHTML = `<strong>${escapeHtml(destinoLabel)}:</strong> heredando orden base. Arrastra, reordena o agrega páginas para guardar una secuencia propia de este destino.`;
+                }
+            }
+            if (btnQuitar) btnQuitar.style.display = esPersonalizado ? 'inline-flex' : 'none';
+            if (lblCount) lblCount.textContent = `${activasIds.length} de ${pags.length} activa${activasIds.length === 1 ? '' : 's'}`;
+        }
+
+        if (lblFinalStep) {
+            lblFinalStep.textContent = String(activasIds.length + 2);
+        }
+
+        const activasSet = new Set(activasIds);
+        const disponibles = pags.filter(p => !activasSet.has(p.id));
+        const disponiblesFiltradas = disponibles.filter(p => !q || String(p.titulo || '').toLowerCase().includes(q));
+
+        if (lblAvailCount) {
+            lblAvailCount.textContent = `${disponibles.length} disponible${disponibles.length === 1 ? '' : 's'}`;
+        }
+
+        // Render columna IZQUIERDA (activas en orden)
+        if (!activasIds.length) {
+            contActivas.innerHTML = `
+                <div class="sp-drop-empty">
+                    <i class="fas fa-arrow-left"></i>
+                    <div><strong>Sin páginas asignadas aún</strong></div>
+                    <div>Arrastra páginas desde el catálogo de la derecha o presiona <strong>+ Agregar</strong>.</div>
+                </div>
+            `;
+        } else {
+            contActivas.innerHTML = activasIds.map((pid, idx) => {
+                const p = pageById.get(pid);
+                if (!p) return '';
                 const qCount = p.areaKey && Array.isArray(configDraft.questions?.[p.areaKey]) ? configDraft.questions[p.areaKey].length : 0;
-                const visible = !q || String(p.titulo || '').toLowerCase().includes(q);
-                const cardCls = isAll ? 'is-checked' : (isPartial ? 'is-partial' : '');
-                const metaExtra = isPartial
-                    ? ` · <strong style="color:#b45309;">En ${count} de ${totalHijos}</strong>`
-                    : (isAll ? ` · En todas (${totalHijos})` : '');
+                const countHijos = tieneHijas ? (conteoPorPagina.get(pid) || 0) : 0;
+                const isPartial = tieneHijas && countHijos > 0 && countHijos < totalHijos;
+                const metaHijos = tieneHijas
+                    ? (isPartial
+                        ? ` · <span class="sp-meta-warn">En ${countHijos} de ${totalHijos}</span>`
+                        : ` · <span class="sp-meta-ok">En todas (${totalHijos})</span>`)
+                    : '';
+                const canUp = idx > 0;
+                const canDown = idx < activasIds.length - 1;
                 return `
-                    <label class="sitio-pag-card ${cardCls}" style="${visible ? '' : 'display:none;'}">
-                        <input type="checkbox" class="chk-sitio-pag-inline" value="${escapeHtml(p.id)}" ${isAll ? 'checked' : ''} ${isPartial ? 'data-indeterminate="1"' : ''}>
-                        <div class="sitio-pag-card-body">
-                            <div class="sitio-pag-card-title">${escapeHtml(p.titulo)}</div>
-                            <div class="sitio-pag-card-meta">${qCount} pregunta${qCount === 1 ? '' : 's'}${metaExtra}</div>
+                    <div class="sp-card sp-active-item ${isPartial ? 'is-partial' : ''}" data-page-id="${escapeHtml(p.id)}">
+                        <div class="sp-card-main">
+                            <span class="sp-drag-handle" title="Arrastrar para cambiar el orden"><i class="fas fa-grip-vertical"></i></span>
+                            <span class="sp-step-num" title="Paso ${idx + 2} del reporte">${idx + 2}</span>
+                            <div class="sp-card-body">
+                                <div class="sp-card-title">${escapeHtml(p.titulo)}</div>
+                                <div class="sp-card-meta">${qCount} pregunta${qCount === 1 ? '' : 's'}${metaHijos}</div>
+                            </div>
                         </div>
-                    </label>
+                        <div class="sp-card-actions">
+                            ${isPartial ? `
+                                <button type="button" class="sp-btn-all-children" data-sp-all-children="${escapeHtml(p.id)}" title="Activar esta página en las ${totalHijos}">
+                                    <i class="fas fa-check-double"></i> Todas
+                                </button>
+                            ` : ''}
+                            <button type="button" class="btn-icon" data-sp-up="${idx}" title="Subir orden" ${canUp ? '' : 'disabled'}>
+                                <i class="fas fa-arrow-up"></i>
+                            </button>
+                            <button type="button" class="btn-icon" data-sp-down="${idx}" title="Bajar orden" ${canDown ? '' : 'disabled'}>
+                                <i class="fas fa-arrow-down"></i>
+                            </button>
+                            ${p.areaKey ? `
+                                <button type="button" class="btn-icon" data-sp-edit-q="${escapeHtml(p.areaKey)}" title="Ver o editar preguntas">
+                                    <i class="fas fa-list-check"></i>
+                                </button>
+                            ` : ''}
+                            <button type="button" class="btn-icon danger" data-sp-remove="${escapeHtml(p.id)}" title="Quitar de este sitio">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
                 `;
             }).join('');
-
-            cont.querySelectorAll('.chk-sitio-pag-inline[data-indeterminate="1"]').forEach(chk => {
-                chk.indeterminate = true;
-            });
-            return;
         }
 
-        let activasSet;
-        if (esPersonalizado && Array.isArray(reglas[exactIdx]?.paginas)) {
-            activasSet = new Set(reglas[exactIdx].paginas);
-        } else {
-            const sim = resolverReglaFiltroSimulador(proy, ubi, sub);
-            const heredadas = (sim && Array.isArray(sim.paginas))
-                ? sim.paginas.filter(p => p.id !== 'pagina-1' && p.id !== 'pagina-final').map(p => p.id)
-                : pags.map(p => p.id);
-            activasSet = new Set(heredadas);
-        }
-
-        if (banner) {
-            banner.classList.remove('is-custom', 'is-inherited');
-            banner.classList.add(esPersonalizado ? 'is-custom' : 'is-inherited');
-        }
-        if (bannerTxt) {
-            if (esPersonalizado && activasSet.size === 0) {
-                bannerTxt.innerHTML = `<strong>Configuración activa (sin páginas):</strong> ${escapeHtml(destinoLabel)} saltará directo de la página inicial a Comentarios Finales.`;
-            } else if (esPersonalizado) {
-                bannerTxt.innerHTML = `<strong>Configuración activa:</strong> ${escapeHtml(destinoLabel)} muestra únicamente las ${activasSet.size} página${activasSet.size === 1 ? '' : 's'} marcada${activasSet.size === 1 ? '' : 's'} abajo.`;
-            } else {
-                bannerTxt.innerHTML = `<strong>${escapeHtml(destinoLabel)}:</strong> marca o desmarca las páginas que deseas evaluar en este destino.`;
-            }
-        }
-        if (btnQuitar) {
-            btnQuitar.style.display = esPersonalizado ? 'inline-flex' : 'none';
-        }
-        if (lblCount) {
-            lblCount.textContent = `${activasSet.size} de ${pags.length} activas`;
-        }
-
-        cont.innerHTML = pags.map(p => {
-            const checked = activasSet.has(p.id);
-            const qCount = p.areaKey && Array.isArray(configDraft.questions?.[p.areaKey]) ? configDraft.questions[p.areaKey].length : 0;
-            const visible = !q || String(p.titulo || '').toLowerCase().includes(q);
-            return `
-                <label class="sitio-pag-card ${checked ? 'is-checked' : ''}" style="${visible ? '' : 'display:none;'}">
-                    <input type="checkbox" class="chk-sitio-pag-inline" value="${escapeHtml(p.id)}" ${checked ? 'checked' : ''}>
-                    <div class="sitio-pag-card-body">
-                        <div class="sitio-pag-card-title">${escapeHtml(p.titulo)}</div>
-                        <div class="sitio-pag-card-meta">${qCount} pregunta${qCount === 1 ? '' : 's'}</div>
-                    </div>
-                </label>
+        // Render columna DERECHA (catálogo de páginas disponibles)
+        if (!disponibles.length) {
+            contCatalogo.innerHTML = `
+                <div class="sp-drop-empty">
+                    <i class="fas fa-check-circle" style="color:var(--ok);"></i>
+                    <div><strong>Todas las páginas están activas</strong></div>
+                    <div>Puedes arrastrar páginas de la izquierda hacia aquí para quitarlas o crear una página nueva.</div>
+                </div>
             `;
-        }).join('');
+        } else if (!disponiblesFiltradas.length) {
+            contCatalogo.innerHTML = `
+                <div class="sp-drop-empty">
+                    <i class="fas fa-search"></i>
+                    <div>No hay páginas disponibles que coincidan con "${escapeHtml(q)}".</div>
+                </div>
+            `;
+        } else {
+            contCatalogo.innerHTML = disponiblesFiltradas.map(p => {
+                const qCount = p.areaKey && Array.isArray(configDraft.questions?.[p.areaKey]) ? configDraft.questions[p.areaKey].length : 0;
+                return `
+                    <div class="sp-card sp-catalog-item" data-page-id="${escapeHtml(p.id)}">
+                        <div class="sp-card-main">
+                            <span class="sp-drag-handle" title="Arrastra hacia la izquierda para agregar"><i class="fas fa-grip-vertical"></i></span>
+                            <div class="sp-card-body">
+                                <div class="sp-card-title">${escapeHtml(p.titulo)}</div>
+                                <div class="sp-card-meta">${qCount} pregunta${qCount === 1 ? '' : 's'}</div>
+                            </div>
+                        </div>
+                        <div class="sp-card-actions">
+                            ${p.areaKey ? `
+                                <button type="button" class="btn-icon" data-sp-edit-q="${escapeHtml(p.areaKey)}" title="Ver o editar preguntas">
+                                    <i class="fas fa-list-check"></i>
+                                </button>
+                            ` : ''}
+                            <button type="button" class="sp-btn-add" data-sp-add="${escapeHtml(p.id)}" title="Agregar al final de la lista izquierda">
+                                <i class="fas fa-plus"></i> Agregar
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Inicializar SortableJS bidireccional (Derecha → Izquierda para agregar en la posición exacta, e Izquierda para reordenar)
+        if (window.Sortable) {
+            const isCoarsePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+            const commonDragOpts = isCoarsePointer
+                ? { handle: '.sp-drag-handle' }
+                : { filter: 'button, a, input, select, .sp-card-actions', preventOnFilter: false };
+
+            const leerOrdenActualActivas = () => Array.from(contActivas.querySelectorAll('[data-page-id]'))
+                .map(el => el.getAttribute('data-page-id'))
+                .filter(Boolean);
+
+            sortableSitioActivas = new Sortable(contActivas, {
+                group: { name: 'sitio-paginas-builder', pull: true, put: true },
+                draggable: '.sp-card',
+                animation: 170,
+                ghostClass: 'sp-ghost',
+                chosenClass: 'sp-chosen',
+                emptyInsertThreshold: 36,
+                ...commonDragOpts,
+                onAdd: (evt) => {
+                    const addedId = evt.item?.getAttribute('data-page-id') || '';
+                    const nuevoOrden = leerOrdenActualActivas();
+                    aplicarCambioOrdenSitio({ tipo: 'add', pageId: addedId, ordenCompleto: nuevoOrden });
+                },
+                onUpdate: () => {
+                    const nuevoOrden = leerOrdenActualActivas();
+                    aplicarCambioOrdenSitio({ tipo: 'reorder', ordenCompleto: nuevoOrden });
+                },
+                onRemove: (evt) => {
+                    const removedId = evt.item?.getAttribute('data-page-id') || '';
+                    const nuevoOrden = leerOrdenActualActivas();
+                    aplicarCambioOrdenSitio({ tipo: 'remove', pageId: removedId, ordenCompleto: nuevoOrden });
+                }
+            });
+
+            sortableSitioCatalogo = new Sortable(contCatalogo, {
+                group: { name: 'sitio-paginas-builder', pull: true, put: true },
+                draggable: '.sp-card',
+                sort: false,
+                animation: 170,
+                ghostClass: 'sp-ghost',
+                chosenClass: 'sp-chosen',
+                ...commonDragOpts,
+                onStart: () => {
+                    contActivas.classList.add('is-drag-target');
+                },
+                onEnd: () => {
+                    contActivas.classList.remove('is-drag-target');
+                }
+            });
+        }
     }
 
-    function ordenarPaginasPorCatalogo(ids) {
-        const set = new Set(Array.isArray(ids) ? ids.filter(Boolean) : []);
-        const ordenadas = getPaginasConfigurables().filter(p => set.has(p.id)).map(p => p.id);
-        set.forEach(id => {
-            if (!ordenadas.includes(id)) ordenadas.push(id);
-        });
-        return ordenadas;
+    function obtenerOrdenActualSitioActual() {
+        const { proy, ubi, sub, alcance, esDestinoFinal, esTodasUbis, esTodasSubs } = obtenerDestinoSitioPag();
+        if (!proy || !esDestinoFinal) return [];
+        const pags = getPaginasConfigurables();
+        const tieneHijas = (esTodasUbis || esTodasSubs) && tieneReglasHijasEnAlcance(proy, ubi, esTodasUbis, esTodasSubs);
+        if (tieneHijas) {
+            return calcularEstadoAgregadoHijos(proy, ubi, esTodasUbis, esTodasSubs, pags).activasOrdenadas;
+        }
+        const reglas = getReglasFiltroProyecto(proy);
+        const exactIdx = buscarReglaExactaFiltro(proy, alcance, ubi, sub);
+        if (exactIdx >= 0 && Array.isArray(reglas[exactIdx]?.paginas)) {
+            return sanitizarOrdenPaginasSitio(reglas[exactIdx].paginas);
+        }
+        const sim = resolverReglaFiltroSimulador(proy, ubi, sub);
+        const heredadas = (sim && Array.isArray(sim.paginas))
+            ? sim.paginas.filter(p => p.id !== 'pagina-1' && p.id !== 'pagina-final').map(p => p.id)
+            : pags.map(p => p.id);
+        return sanitizarOrdenPaginasSitio(heredadas);
     }
 
     function separarReglaMultiUbicacion(proy, ubi, soloSinSub = true) {
@@ -2786,15 +3018,15 @@
         configDraft.filtros[proy] = nuevas;
     }
 
-    function togglePaginaSitioInline(pageId, activar) {
-        if (!pageId) return;
+    function aplicarCambioOrdenSitio({ tipo = 'reorder', pageId = '', ordenCompleto = [] } = {}) {
         const { proy, ubi, esDestinoFinal, esTodasUbis, esTodasSubs } = obtenerDestinoSitioPag();
         if (!proy || !esDestinoFinal) return;
 
+        const ordenLimpio = sanitizarOrdenPaginasSitio(ordenCompleto);
         const tieneHijas = (esTodasUbis || esTodasSubs) && tieneReglasHijasEnAlcance(proy, ubi, esTodasUbis, esTodasSubs);
+
         if (!tieneHijas) {
-            const marcadas = Array.from(document.querySelectorAll('.chk-sitio-pag-inline:checked')).map(el => el.value);
-            guardarPaginasSitioInline(marcadas);
+            guardarPaginasSitioInline(ordenLimpio);
             return;
         }
 
@@ -2802,24 +3034,23 @@
             configDraft.filtros[proy] = getReglasFiltroProyecto(proy);
         }
 
-        const actualizarListaPaginas = (listaActual) => {
-            const base = Array.isArray(listaActual) ? [...listaActual] : [];
-            if (activar) {
+        const transformarListaHijo = (listaActual) => {
+            let base = sanitizarOrdenPaginasSitio(listaActual);
+            if ((tipo === 'add' || tipo === 'promote') && pageId) {
                 if (!base.includes(pageId)) base.push(pageId);
-                return ordenarPaginasPorCatalogo(base);
+            } else if (tipo === 'remove' && pageId) {
+                base = base.filter(id => id !== pageId);
             }
-            return base.filter(id => id !== pageId);
+            return ordenarListaSegunReferencia(base, ordenLimpio);
         };
 
         const todasIds = getPaginasConfigurables().map(p => p.id);
 
         if (esTodasUbis) {
-            // Asegurar que la regla base de proyecto también refleje el cambio para ubicaciones sin regla individual
             const proyRuleIdx = buscarReglaExactaFiltro(proy, 'proyecto', '', '');
             if (proyRuleIdx >= 0) {
-                configDraft.filtros[proy][proyRuleIdx].paginas = actualizarListaPaginas(configDraft.filtros[proy][proyRuleIdx].paginas);
+                configDraft.filtros[proy][proyRuleIdx].paginas = transformarListaHijo(configDraft.filtros[proy][proyRuleIdx].paginas);
             } else {
-                // Solo crear regla base de proyecto si hay algún sitio sin regla individual
                 const hojas = obtenerDestinosHijosSitio(proy, '', true, false);
                 const algunaHeredaProyecto = hojas.some(h => {
                     const sim = resolverReglaFiltroSimulador(proy, h.ubi, h.sub);
@@ -2830,25 +3061,23 @@
                         nombre: '',
                         ubicaciones: null,
                         subUbicaciones: null,
-                        paginas: actualizarListaPaginas(todasIds)
+                        paginas: transformarListaHijo(todasIds)
                     });
                 }
             }
 
-            // Propagar el cambio a todas las reglas individuales de ubicación y sub-ubicación del proyecto
             configDraft.filtros[proy] = configDraft.filtros[proy].map(r => {
                 if (Array.isArray(r.ubicaciones) && r.ubicaciones.length > 0) {
-                    return { ...r, paginas: actualizarListaPaginas(r.paginas) };
+                    return { ...r, paginas: transformarListaHijo(r.paginas) };
                 }
                 return r;
             });
         } else if (esTodasSubs && ubi) {
-            // Separar primero si alguna regla agrupa varias ubicaciones incluyendo esta
             separarReglaMultiUbicacion(proy, ubi, false);
 
             const ubiRuleIdx = buscarReglaExactaFiltro(proy, 'ubicacion', ubi, '');
             if (ubiRuleIdx >= 0) {
-                configDraft.filtros[proy][ubiRuleIdx].paginas = actualizarListaPaginas(configDraft.filtros[proy][ubiRuleIdx].paginas);
+                configDraft.filtros[proy][ubiRuleIdx].paginas = transformarListaHijo(configDraft.filtros[proy][ubiRuleIdx].paginas);
             } else {
                 const hojas = obtenerDestinosHijosSitio(proy, ubi, false, true);
                 const algunaHeredaUbi = hojas.some(h => buscarReglaExactaFiltro(proy, 'sububicacion', ubi, h.sub) < 0);
@@ -2861,18 +3090,17 @@
                         nombre: '',
                         ubicaciones: [ubi],
                         subUbicaciones: null,
-                        paginas: actualizarListaPaginas(baseIds)
+                        paginas: transformarListaHijo(baseIds)
                     });
                 }
             }
 
-            // Propagar el cambio a todas las reglas individuales de sub-ubicación de esta ubicación
             configDraft.filtros[proy] = configDraft.filtros[proy].map(r => {
                 if (
                     Array.isArray(r.ubicaciones) && r.ubicaciones.includes(ubi) &&
                     Array.isArray(r.subUbicaciones) && r.subUbicaciones.length > 0
                 ) {
-                    return { ...r, paginas: actualizarListaPaginas(r.paginas) };
+                    return { ...r, paginas: transformarListaHijo(r.paginas) };
                 }
                 return r;
             });
@@ -2884,19 +3112,62 @@
         renderProyectos();
     }
 
-    function aplicarSeleccionMasivaSitioInline(pageIds) {
+    function moverPaginaSitio(idx, delta) {
+        const actual = obtenerOrdenActualSitioActual();
+        const target = idx + delta;
+        if (idx < 0 || target < 0 || target >= actual.length) return;
+        const [moved] = actual.splice(idx, 1);
+        actual.splice(target, 0, moved);
+        aplicarCambioOrdenSitio({ tipo: 'reorder', ordenCompleto: actual });
+    }
+
+    function agregarPaginaASitioActual(pageId) {
+        if (!pageId) return;
+        const actual = obtenerOrdenActualSitioActual();
+        if (!actual.includes(pageId)) actual.push(pageId);
+        aplicarCambioOrdenSitio({ tipo: 'add', pageId, ordenCompleto: actual });
+    }
+
+    function quitarPaginaDeSitioActual(pageId) {
+        if (!pageId) return;
+        const actual = obtenerOrdenActualSitioActual().filter(id => id !== pageId);
+        aplicarCambioOrdenSitio({ tipo: 'remove', pageId, ordenCompleto: actual });
+    }
+
+    function promoverPaginaATodosLosHijos(pageId) {
+        if (!pageId) return;
+        const actual = obtenerOrdenActualSitioActual();
+        if (!actual.includes(pageId)) actual.push(pageId);
+        aplicarCambioOrdenSitio({ tipo: 'promote', pageId, ordenCompleto: actual });
+        toast('success', 'Página activada en todos los sitios de este grupo');
+    }
+
+    async function aplicarSeleccionMasivaSitioInline(pageIds) {
         const { proy, ubi, esDestinoFinal, esTodasUbis, esTodasSubs } = obtenerDestinoSitioPag();
         if (!proy || !esDestinoFinal) return;
 
-        const cleanIds = ordenarPaginasPorCatalogo(pageIds);
+        const cleanIds = sanitizarOrdenPaginasSitio(pageIds);
         const tieneHijas = (esTodasUbis || esTodasSubs) && tieneReglasHijasEnAlcance(proy, ubi, esTodasUbis, esTodasSubs);
 
         if (tieneHijas) {
+            const esVaciar = cleanIds.length === 0;
+            const conf = await Swal.fire({
+                icon: 'warning',
+                title: esVaciar ? '¿Quitar todas las páginas de este grupo?' : '¿Aplicar todas las páginas a todo el grupo?',
+                text: esTodasUbis
+                    ? 'Esto reemplazará las reglas individuales de las ubicaciones de este proyecto por una sola configuración general.'
+                    : 'Esto reemplazará las reglas individuales de las sub-ubicaciones de esta ubicación por una sola configuración.',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, aplicar',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: esVaciar ? '#dc2626' : '#2563eb'
+            });
+            if (!conf.isConfirmed) return;
+
             if (!Array.isArray(configDraft.filtros[proy])) {
                 configDraft.filtros[proy] = getReglasFiltroProyecto(proy);
             }
             if (esTodasUbis) {
-                // Unificar todo el proyecto bajo una sola regla limpia sin reglas hijas que la bloqueen
                 configDraft.filtros[proy] = [{
                     nombre: '',
                     ubicaciones: null,
@@ -2905,7 +3176,6 @@
                 }];
             } else if (esTodasSubs && ubi) {
                 separarReglaMultiUbicacion(proy, ubi, false);
-                // Quitar reglas hijas de sub-ubicación de esta ubicación y dejar una regla unificada para la ubicación
                 configDraft.filtros[proy] = configDraft.filtros[proy].filter(r => !(
                     Array.isArray(r.ubicaciones) && r.ubicaciones.includes(ubi) &&
                     Array.isArray(r.subUbicaciones) && r.subUbicaciones.length > 0
@@ -2929,7 +3199,8 @@
         const { proy, ubi, sub, alcance, esDestinoFinal } = obtenerDestinoSitioPag();
         if (!proy || !esDestinoFinal) return;
 
-        const cleanIds = ordenarPaginasPorCatalogo(marcadas);
+        // Respetar estrictamente el orden personalizado definido por el usuario
+        const cleanIds = sanitizarOrdenPaginasSitio(marcadas);
         const ubicaciones = (alcance === 'ubicacion' || alcance === 'sububicacion') ? [ubi] : null;
         const subUbicaciones = (alcance === 'sububicacion') ? [sub] : null;
 
@@ -3784,7 +4055,24 @@
         }
 
         if (ganadora && Array.isArray(ganadora.paginas)) {
-            const filtradas = todas.filter(p => p.id === 'pagina-1' || p.id === 'pagina-final' || ganadora.paginas.includes(p.id));
+            const byId = new Map(todas.map(p => [p.id, p]));
+            const p1 = byId.get('pagina-1');
+            const pf = byId.get('pagina-final');
+            const ordenadas = [];
+            const vistas = new Set(['pagina-1', 'pagina-final']);
+            ganadora.paginas.forEach(pid => {
+                if (vistas.has(pid)) return;
+                const pg = byId.get(pid);
+                if (pg) {
+                    vistas.add(pid);
+                    ordenadas.push(pg);
+                }
+            });
+            const filtradas = [
+                ...(p1 ? [p1] : []),
+                ...ordenadas,
+                ...(pf ? [pf] : [])
+            ];
             return { tipo, regla: ganadora, paginas: filtradas };
         }
         return { tipo: 'default', regla: null, paginas: [...todas] };
@@ -4935,7 +5223,13 @@
             if (btnDel) { eliminarPregunta(parseInt(btnDel.getAttribute('data-del-preg'), 10)); return; }
         });
 
-        // Tab 2: Páginas por Sitio (asignación inline + lista de reglas)
+        // Tab 2: Orden y Páginas por Sitio (constructor 2 columnas arrastrar/soltar + lista de reglas)
+        document.getElementById('btnIrAOrdenPorSitio')?.addEventListener('click', () => {
+            cambiarTab('filtros');
+            renderFiltrosTab();
+        });
+        document.getElementById('btnNuevaPaginaDesdeSitio')?.addEventListener('click', () => abrirModalPagina(-1));
+
         document.getElementById('filtroProyectoSelect')?.addEventListener('change', () => {
             actualizarSelectSitioPagUbi();
             actualizarSelectFiltroUbicacionLista();
@@ -4948,17 +5242,34 @@
             renderChecklistPaginasSitio();
         });
         document.getElementById('buscarPaginaSitioInput')?.addEventListener('input', renderChecklistPaginasSitio);
-        document.getElementById('sitioPaginasChecklist')?.addEventListener('change', (e) => {
-            if (!e.target.classList.contains('chk-sitio-pag-inline')) return;
-            togglePaginaSitioInline(e.target.value, e.target.checked);
+
+        document.getElementById('sitioPaginasActivas')?.addEventListener('click', (e) => {
+            const btnUp = e.target.closest('[data-sp-up]');
+            if (btnUp) { moverPaginaSitio(parseInt(btnUp.getAttribute('data-sp-up'), 10), -1); return; }
+            const btnDown = e.target.closest('[data-sp-down]');
+            if (btnDown) { moverPaginaSitio(parseInt(btnDown.getAttribute('data-sp-down'), 10), 1); return; }
+            const btnAll = e.target.closest('[data-sp-all-children]');
+            if (btnAll) { promoverPaginaATodosLosHijos(btnAll.getAttribute('data-sp-all-children')); return; }
+            const btnEditQ = e.target.closest('[data-sp-edit-q]');
+            if (btnEditQ) { irAPreguntasDePaginaDesdeSitio(btnEditQ.getAttribute('data-sp-edit-q')); return; }
+            const btnRem = e.target.closest('[data-sp-remove]');
+            if (btnRem) { quitarPaginaDeSitioActual(btnRem.getAttribute('data-sp-remove')); }
         });
+
+        document.getElementById('sitioPaginasCatalogo')?.addEventListener('click', (e) => {
+            const btnAdd = e.target.closest('[data-sp-add]');
+            if (btnAdd) { agregarPaginaASitioActual(btnAdd.getAttribute('data-sp-add')); return; }
+            const btnEditQ = e.target.closest('[data-sp-edit-q]');
+            if (btnEditQ) { irAPreguntasDePaginaDesdeSitio(btnEditQ.getAttribute('data-sp-edit-q')); }
+        });
+
         document.getElementById('btnSitioPagTodas')?.addEventListener('click', () => {
-            const todas = getPaginasConfigurables().map(p => p.id);
-            aplicarSeleccionMasivaSitioInline(todas);
+            const actual = obtenerOrdenActualSitioActual();
+            const faltantes = getPaginasConfigurables().map(p => p.id).filter(id => !actual.includes(id));
+            aplicarSeleccionMasivaSitioInline([...actual, ...faltantes]);
         });
         document.getElementById('btnSitioPagNinguna')?.addEventListener('click', () => {
             aplicarSeleccionMasivaSitioInline([]);
-            toast('info', 'Sin páginas seleccionadas: el reporte saltará de la página 1 a Comentarios Finales.');
         });
         document.getElementById('btnSitioPagQuitarRegla')?.addEventListener('click', quitarReglaSitioActual);
 
@@ -5016,6 +5327,7 @@
                 const u = (!uRaw && ubis.length > 0) ? SITIO_ALL_OPT : uRaw;
                 const s = (uRaw && !sRaw && subs.length > 0) ? SITIO_ALL_OPT : sRaw;
                 actualizarSelectSitioPagUbi(u, s);
+                document.getElementById('tab-filtros')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
         });
 

@@ -802,7 +802,10 @@ window.addEventListener('pibrisa:catalogo-actualizado', () => {
 
 function filtrarPaginasDisponibles(proyecto, ubicacion, subUbicacion = null) {
     const configFiltro = CONFIG_PROYECTOS.filtros[proyecto];
-    if (!configFiltro) { paginasDisponibles = [...PAGES_CONFIG]; return; }
+    if (!configFiltro) {
+        paginasDisponibles = PAGES_CONFIG.map((p, idx) => ({ ...p, orden: idx + 1 }));
+        return;
+    }
     const norm = (v) => String(v || '').trim();
     const ubiNorm = norm(ubicacion);
     const subNorm = norm(subUbicacion);
@@ -828,9 +831,25 @@ function filtrarPaginasDisponibles(proyecto, ubicacion, subUbicacion = null) {
     }
     if (!reglaGanadora) reglaGanadora = reglasProyecto[0] || null;
     if (reglaGanadora && Array.isArray(reglaGanadora.paginas)) {
-        paginasDisponibles = PAGES_CONFIG.filter(p => p.id === 'pagina-1' || p.id === 'pagina-final' || reglaGanadora.paginas.includes(p.id));
+        const byId = new Map(PAGES_CONFIG.map(p => [p.id, p]));
+        const p1 = byId.get('pagina-1');
+        const pf = byId.get('pagina-final');
+        const ordenadas = [];
+        let ordenActual = 1;
+        if (p1) ordenadas.push({ ...p1, orden: ordenActual++ });
+        const vistas = new Set(['pagina-1', 'pagina-final']);
+        reglaGanadora.paginas.forEach(pid => {
+            if (vistas.has(pid)) return;
+            const pg = byId.get(pid);
+            if (pg) {
+                vistas.add(pid);
+                ordenadas.push({ ...pg, orden: ordenActual++ });
+            }
+        });
+        if (pf) ordenadas.push({ ...pf, orden: ordenActual });
+        paginasDisponibles = ordenadas;
     } else {
-        paginasDisponibles = [...PAGES_CONFIG];
+        paginasDisponibles = PAGES_CONFIG.map((p, idx) => ({ ...p, orden: idx + 1 }));
     }
 }
 
@@ -2815,7 +2834,7 @@ async function loadSession() {
         window.isReconstruyendoPaginas = false;
         if (data.proyecto) {
             filtrarPaginasDisponibles(data.proyecto, data.ubicacion || '', data.subUbicacion || null);
-            // Mantener páginas nuevas del catálogo publicado y conservar también cualquier página previa con datos ya guardados
+            // Mantener el orden personalizado del sitio y conservar también cualquier página previa con datos ya guardados
             if (Array.isArray(data.paginasDisponibles) && data.paginasDisponibles.length) {
                 const actualesSet = new Set(paginasDisponibles.map(p => p.id));
                 const extrasConDatos = PAGES_CONFIG.filter(p => {
@@ -2825,14 +2844,27 @@ async function loadSession() {
                     return Boolean(tieneToggle || tieneMult);
                 });
                 if (extrasConDatos.length) {
-                    const permitidos = new Set([...actualesSet, ...extrasConDatos.map(p => p.id)]);
-                    paginasDisponibles = PAGES_CONFIG.filter(p => permitidos.has(p.id));
+                    const sinFinal = paginasDisponibles.filter(p => p.id !== 'pagina-final');
+                    const pagFinal = paginasDisponibles.find(p => p.id === 'pagina-final') || PAGES_CONFIG.find(p => p.id === 'pagina-final');
+                    const combinadas = [...sinFinal, ...extrasConDatos, ...(pagFinal ? [pagFinal] : [])];
+                    paginasDisponibles = combinadas.map((p, idx) => ({ ...p, orden: idx + 1 }));
                 }
             }
         } else if (Array.isArray(data.paginasDisponibles) && data.paginasDisponibles.length) {
-            paginasDisponibles = PAGES_CONFIG.filter(p => data.paginasDisponibles.includes(p.id));
+            const byId = new Map(PAGES_CONFIG.map(p => [p.id, p]));
+            const restauradas = [];
+            const vistas = new Set();
+            data.paginasDisponibles.forEach(pid => {
+                if (vistas.has(pid)) return;
+                const pg = byId.get(pid);
+                if (pg) {
+                    vistas.add(pid);
+                    restauradas.push({ ...pg, orden: restauradas.length + 1 });
+                }
+            });
+            paginasDisponibles = restauradas.length ? restauradas : PAGES_CONFIG.map((p, idx) => ({ ...p, orden: idx + 1 }));
         } else {
-            paginasDisponibles = [...PAGES_CONFIG];
+            paginasDisponibles = PAGES_CONFIG.map((p, idx) => ({ ...p, orden: idx + 1 }));
         }
         await generateAllPages();
         if (data.toggles) {

@@ -26,11 +26,11 @@
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" defer></script>
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="css/editor-supervision.css?v=3.7.4">
+    <link rel="stylesheet" href="css/editor-supervision.css?v=3.8.0">
     <link rel="stylesheet" href="css/supervision-theme.css?v=3.7.5">
     <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
     <script src="js/endpoints.js"></script>
-    <script src="js/supervision-catalogos.js?v=3.5.9"></script>
+    <script src="js/supervision-catalogos.js?v=3.6.15"></script>
     <script src="js/supervision-firebase.js?v=3.8.0"></script>
     <script src="js/supervision-auth.js?v=3.7.6"></script>
     <script src="js/supervision-sync.js?v=3.7.0" defer></script>
@@ -142,7 +142,7 @@
                             <span class="tab-count-badge" id="statProyectos">0</span>
                         </button>
                         <button type="button" class="editor-tab-btn" data-tab="filtros">
-                            <i class="fas fa-sliders-h"></i>Páginas por Sitio
+                            <i class="fas fa-sliders-h"></i>Orden por Sitio
                             <span class="tab-count-badge" id="statFiltros">0</span>
                         </button>
                         <button type="button" class="editor-tab-btn" data-tab="paginas">
@@ -242,16 +242,16 @@
                 </div>
             </div>
 
-            <!-- ==================== TAB 2: PÁGINAS POR SITIO (ASIGNACIÓN DIRECTA) ==================== -->
+            <!-- ==================== TAB 2: ORDEN Y PÁGINAS POR SITIO (ARRASTRAR Y SOLTAR) ==================== -->
             <div class="editor-tab-pane" id="tab-filtros">
-                <div class="editor-grid-sitio-pag">
-                    <!-- Panel izquierdo: Selector de destino + checklist directo de páginas -->
+                <div class="sp-workspace-stack">
+                    <!-- Panel principal: Selector de destino + constructor visual 2 columnas -->
                     <div class="editor-card">
                         <div class="editor-card-head">
                             <div>
-                                <h2 class="editor-card-title"><i class="fas fa-sliders-h"></i>Elegir páginas por Proyecto, Ubicación o Sub-Ubicación</h2>
+                                <h2 class="editor-card-title"><i class="fas fa-arrow-down-short-wide"></i>Ordenar y elegir páginas por Sitio</h2>
                                 <div class="small text-muted mt-1">
-                                    Selecciona el destino y marca únicamente las páginas que ocupas evaluar ahí. Los cambios se aplican al instante en el borrador.
+                                    Selecciona el Proyecto, Ubicación o Sub-Ubicación. Arrastra páginas desde el catálogo derecho hacia la izquierda y acomódalas en el orden exacto que verá el supervisor.
                                 </div>
                             </div>
                             <div class="d-flex gap-2 flex-wrap">
@@ -263,15 +263,15 @@
 
                         <div class="row g-2 mb-3">
                             <div class="col-md-4">
-                                <label class="form-label small fw-bold" for="filtroProyectoSelect">Proyecto</label>
+                                <label class="form-label small fw-bold" for="filtroProyectoSelect">1. Proyecto</label>
                                 <select class="form-select form-select-sm" id="filtroProyectoSelect"></select>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label small fw-bold" for="sitioPagUbicacionSelect">Ubicación</label>
+                                <label class="form-label small fw-bold" for="sitioPagUbicacionSelect">2. Ubicación</label>
                                 <select class="form-select form-select-sm" id="sitioPagUbicacionSelect"></select>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label small fw-bold" for="sitioPagSubUbicacionSelect">Sub-Ubicación</label>
+                                <label class="form-label small fw-bold" for="sitioPagSubUbicacionSelect">3. Sub-Ubicación</label>
                                 <select class="form-select form-select-sm" id="sitioPagSubUbicacionSelect"></select>
                             </div>
                         </div>
@@ -279,55 +279,126 @@
                         <div class="sitio-pag-banner mb-3" id="sitioPagBanner">
                             <div class="sitio-pag-banner-info">
                                 <i class="fas fa-circle-info"></i>
-                                <span id="sitioPagBannerText">Selecciona el destino final para elegir sus páginas.</span>
+                                <span id="sitioPagBannerText">Selecciona el destino final para organizar sus páginas.</span>
                             </div>
                             <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" id="btnSitioPagQuitarRegla" style="display:none;">
                                 <i class="fas fa-rotate-left me-1"></i>Restablecer
                             </button>
                         </div>
 
-                        <div class="sitio-pag-toolbar mb-2" id="sitioPagToolbar">
-                            <div class="sitio-pag-search">
-                                <input type="search" class="form-control form-control-sm" id="buscarPaginaSitioInput" placeholder="Buscar página por nombre...">
+                        <!-- Estado pendiente de selección -->
+                        <div id="sitioPagEmptyPrompt" style="display:none;"></div>
+
+                        <!-- Constructor visual de dos columnas: Izquierda (Activas y orden) | Derecha (Catálogo disponible) -->
+                        <div class="sp-builder-grid" id="sitioPagBuilderWrap" style="display:none;">
+                            <!-- COLUMNA IZQUIERDA: Páginas activas en orden -->
+                            <div class="sp-pane sp-pane-active">
+                                <div class="sp-pane-head">
+                                    <div class="sp-pane-head-left">
+                                        <h3 class="sp-pane-title">
+                                            <i class="fas fa-list-ol"></i>
+                                            <span>Páginas que se mostrarán</span>
+                                        </h3>
+                                        <span class="sp-counter-text" id="lblSitioPagCount">0 activas</span>
+                                    </div>
+                                    <div class="sp-pane-actions">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" id="btnSitioPagTodas" title="Agregar todas las páginas disponibles">
+                                            Todas
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnSitioPagNinguna" title="Quitar todas las páginas de este sitio">
+                                            Limpiar
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="sp-pane-hint">
+                                    Arrastra <i class="fas fa-grip-vertical"></i> para cambiar el orden o suelta aquí páginas del catálogo derecho.
+                                </div>
+
+                                <div class="sp-fixed-step sp-fixed-start">
+                                    <span class="sp-fixed-num">1</span>
+                                    <div class="sp-fixed-body">
+                                        <span class="sp-fixed-name">Ubicación y Datos Generales</span>
+                                        <span class="sp-fixed-tag"><i class="fas fa-lock"></i> Inicio</span>
+                                    </div>
+                                </div>
+
+                                <div class="sp-dropzone" id="sitioPaginasActivas" aria-label="Páginas activas en orden"></div>
+
+                                <div class="sp-fixed-step sp-fixed-end">
+                                    <span class="sp-fixed-num" id="lblSitioPagFinalStep">2</span>
+                                    <div class="sp-fixed-body">
+                                        <span class="sp-fixed-name">Comentarios Finales</span>
+                                        <span class="sp-fixed-tag"><i class="fas fa-lock"></i> Cierre</span>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="d-flex align-items-center gap-2 flex-wrap">
-                                <span class="tag-chip tag-blue" id="lblSitioPagCount">0 seleccionadas</span>
-                                <button type="button" class="btn btn-sm btn-outline-primary" id="btnSitioPagTodas">Todas</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnSitioPagNinguna">Ninguna</button>
+
+                            <!-- COLUMNA DERECHA: Catálogo de páginas disponibles -->
+                            <div class="sp-pane sp-pane-catalog">
+                                <div class="sp-pane-head">
+                                    <div class="sp-pane-head-left">
+                                        <h3 class="sp-pane-title">
+                                            <i class="fas fa-layer-group"></i>
+                                            <span>Páginas disponibles</span>
+                                        </h3>
+                                        <span class="sp-counter-text" id="lblSitioPagAvailCount">0 disponibles</span>
+                                    </div>
+                                    <div class="sp-pane-actions">
+                                        <button type="button" class="btn btn-sm btn-primary" id="btnNuevaPaginaDesdeSitio" title="Crear una nueva página de preguntas">
+                                            <i class="fas fa-plus me-1"></i>Nueva página
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="sp-catalog-search">
+                                    <i class="fas fa-search"></i>
+                                    <input type="search" class="form-control form-control-sm" id="buscarPaginaSitioInput" placeholder="Buscar página por nombre...">
+                                </div>
+
+                                <div class="sp-catalog-list" id="sitioPaginasCatalogo" aria-label="Catálogo de páginas disponibles"></div>
                             </div>
                         </div>
-
-                        <div class="sitio-pag-grid" id="sitioPaginasChecklist"></div>
                     </div>
 
-                    <!-- Panel derecho: Reglas activas del proyecto seleccionado -->
+                    <!-- Panel inferior: Reglas personalizadas del proyecto seleccionado -->
                     <div class="editor-card">
                         <div class="editor-card-head">
-                            <h2 class="editor-card-title"><i class="fas fa-filter"></i>Reglas personalizadas</h2>
+                            <div>
+                                <h2 class="editor-card-title"><i class="fas fa-filter"></i>Reglas personalizadas del proyecto</h2>
+                                <div class="small text-muted mt-1">
+                                    Haz clic en cualquier regla para cargarla arriba y editar sus páginas u orden. Prioridad: <strong>Sub-Ubicación</strong> &gt; <strong>Ubicación</strong> &gt; <strong>Proyecto</strong>.
+                                </div>
+                            </div>
+                            <div id="wrapFiltroUbicacionLista" style="display:none; min-width:200px;">
+                                <select class="form-select form-select-sm" id="filtroUbicacionFilterSelect">
+                                    <option value="">Todas las ubicaciones</option>
+                                </select>
+                            </div>
                         </div>
-                        <div class="mb-2" id="wrapFiltroUbicacionLista" style="display:none;">
-                            <select class="form-select form-select-sm" id="filtroUbicacionFilterSelect">
-                                <option value="">Todas las ubicaciones</option>
-                            </select>
-                        </div>
-                        <p class="helper-text">
-                            Haz clic en cualquier regla para editar sus páginas a la izquierda. Prioridad: <strong>Sub-Ubicación</strong> &gt; <strong>Ubicación</strong> &gt; <strong>Proyecto</strong>.
-                        </p>
-                        <div class="item-list scrollable" id="listaFiltrosProyecto"></div>
+                        <div class="sp-rules-grid" id="listaFiltrosProyecto"></div>
                     </div>
                 </div>
             </div>
 
             <!-- ==================== TAB 3: PÁGINAS Y PREGUNTAS (CATÁLOGO UNIFICADO) ==================== -->
             <div class="editor-tab-pane" id="tab-paginas">
+                <div class="sp-crosslink-bar mb-3">
+                    <div class="sp-crosslink-info">
+                        <i class="fas fa-arrow-down-short-wide"></i>
+                        <span>¿Quieres definir qué páginas se muestran y en qué <strong>orden específico</strong> para cada Proyecto, Ubicación o Sub-Ubicación?</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary flex-shrink-0" id="btnIrAOrdenPorSitio">
+                        <i class="fas fa-sliders-h me-1"></i>Ordenar páginas por sitio
+                    </button>
+                </div>
+
                 <div class="editor-grid-catalog">
                     <!-- Columna izquierda: Catálogo de páginas -->
                     <div class="editor-card">
                         <div class="editor-card-head">
                             <div>
-                                <h2 class="editor-card-title"><i class="fas fa-layer-group"></i>Páginas / Áreas</h2>
+                                <h2 class="editor-card-title"><i class="fas fa-layer-group"></i>Catálogo de Páginas / Áreas</h2>
                                 <div class="small text-muted mt-1">
-                                    Haz clic en una página para editar sus preguntas. Arrastra <i class="fas fa-grip-vertical"></i> para definir el orden general.
+                                    Haz clic en una página para editar sus preguntas. El orden de esta lista es solo el orden base cuando un sitio no tiene uno propio.
                                 </div>
                             </div>
                             <button type="button" class="btn btn-primary btn-sm" id="btnNuevaPagina">
@@ -346,7 +417,7 @@
                                     <span id="tituloPreguntasArea">Preguntas del área</span>
                                 </h2>
                                 <div class="small text-muted mt-1">
-                                    Las preguntas pertenecen a su página. Usa <strong>Páginas por Sitio</strong> para activar o desactivar páginas por proyecto o ubicación.
+                                    Las preguntas pertenecen a su página. Para elegir qué páginas ve cada sitio y su orden, usa <strong>Orden por Sitio</strong>.
                                 </div>
                             </div>
                             <div class="d-flex gap-2 flex-wrap">
@@ -782,6 +853,6 @@
     </div>
 
     <!-- Script principal del Editor -->
-    <script src="js/editor-supervision.js?v=3.7.5" defer></script>
+    <script src="js/editor-supervision.js?v=3.8.0" defer></script>
 </body>
 </html>
