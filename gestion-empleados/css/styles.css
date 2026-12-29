@@ -2771,6 +2771,107 @@ html.modo-oscuro .pb-asist-footer {
     border-top-color: #334155 !important;
 }
 
+.pb-asist-turno-bar {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed #cbd5e1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.pb-asist-turno-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.pb-asist-turno-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #334155;
+    white-space: nowrap;
+}
+
+.pb-asist-seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 9px;
+    background: #e2e8f0;
+    border: 1px solid #cbd5e1;
+}
+
+.pb-asist-seg-btn {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    min-width: 32px;
+    min-height: 30px;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.pb-asist-seg-btn:hover {
+    color: #0f172a;
+}
+
+.pb-asist-seg-btn.active {
+    background: #ffffff;
+    color: #2563eb;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+}
+
+.pb-asist-turno-preview {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #2563eb;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.pb-asist-turno-qty.is-hidden {
+    display: none;
+}
+
+html.modo-oscuro .pb-asist-turno-bar {
+    border-top-color: #334155 !important;
+}
+
+html.modo-oscuro .pb-asist-turno-label {
+    color: #cbd5e1 !important;
+}
+
+html.modo-oscuro .pb-asist-seg {
+    background: #0f172a !important;
+    border-color: #334155 !important;
+}
+
+html.modo-oscuro .pb-asist-seg-btn {
+    color: #94a3b8 !important;
+}
+
+html.modo-oscuro .pb-asist-seg-btn:hover {
+    color: #f1f5f9 !important;
+}
+
+html.modo-oscuro .pb-asist-seg-btn.active {
+    background: #1e3a5f !important;
+    color: #93c5fd !important;
+}
+
+html.modo-oscuro .pb-asist-turno-preview {
+    color: #60a5fa !important;
+}
+
 @media (max-width: 640px) {
     .pb-asist-fields,
     .pb-asist-modes,

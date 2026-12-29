@@ -1644,25 +1644,51 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
 
             const usableWidth = pageWidth - marginLeft - marginRight;
 
-            const colWidths = {
-                num: 8,
-                nombreCompleto: 75,
-                identidad: 35,
-                firma: 60,
-                turno: 30
-            };
+            const mostrarTurno = opciones.mostrarTurno !== false;
+            const cantidadTurnos = Math.max(1, Math.min(5, parseInt(opciones.cantidadTurnos, 10) || 2));
+            const letrasTurno = ['A', 'B', 'C', 'D', 'E'].slice(0, cantidadTurnos);
+
+            let colWidths;
+            let headers;
+            if (!mostrarTurno) {
+                colWidths = {
+                    num: 8,
+                    nombreCompleto: 78,
+                    identidad: 34,
+                    firma: 70
+                };
+                headers = ['#', 'Nombre Completo', 'Identidad', 'Firma'];
+            } else {
+                const layoutsPorTurno = {
+                    1: { num: 8, nombreCompleto: 74, identidad: 34, firma: 56, turno: 18 },
+                    2: { num: 8, nombreCompleto: 70, identidad: 33, firma: 51, turno: 28 },
+                    3: { num: 8, nombreCompleto: 66, identidad: 32, firma: 47, turno: 37 },
+                    4: { num: 8, nombreCompleto: 63, identidad: 31, firma: 42, turno: 46 },
+                    5: { num: 8, nombreCompleto: 60, identidad: 30, firma: 38, turno: 54 }
+                };
+                colWidths = Object.assign({}, layoutsPorTurno[cantidadTurnos] || layoutsPorTurno[2]);
+                headers = ['#', 'Nombre Completo', 'Identidad', 'Firma', 'Turno'];
+            }
 
             const totalWidth = Object.values(colWidths).reduce((a, b) => a + b, 0);
-            if (totalWidth > usableWidth) {
+            if (totalWidth !== usableWidth) {
                 const factor = usableWidth / totalWidth;
-                for (const key in colWidths) {
-                    colWidths[key] = Math.floor(colWidths[key] * factor);
-                }
+                let acumulado = 0;
+                const keys = Object.keys(colWidths);
+                keys.forEach((key, idx) => {
+                    if (idx === keys.length - 1) {
+                        colWidths[key] = usableWidth - acumulado;
+                    } else {
+                        colWidths[key] = Math.floor(colWidths[key] * factor);
+                        acumulado += colWidths[key];
+                    }
+                });
             }
 
             const rowHeight = 12;
             const fechaTexto = _formatearFechaAsistenciaPdf(opciones.fecha || '');
             const temaTexto = String(opciones.tema || '').trim();
+            const rowFontSize = (mostrarTurno && cantidadTurnos >= 5) ? 8.5 : 9;
 
             function addPageHeader(isFirstPage) {
                 if (isFirstPage) {
@@ -1706,7 +1732,6 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
                     doc.line(marginLeft, 10, pageWidth - marginRight, 10);
                 }
 
-                const headers = ['#', 'Nombre Completo', 'Identidad', 'Firma', 'Turno'];
                 const colPositions = [];
                 let currentX = marginLeft;
 
@@ -1778,8 +1803,6 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
                 const endIdx = Math.min(adjustedStartIdx + rowsPerPage, colaboradores.length);
                 const pageColaboradores = colaboradores.slice(adjustedStartIdx, endIdx);
 
-                doc.setFontSize(9);
-
                 pageColaboradores.forEach((col, idx) => {
                     const globalIdx = adjustedStartIdx + idx;
                     const rowY = startY + (idx * rowHeight);
@@ -1789,21 +1812,24 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
                         doc.rect(marginLeft, rowY, usableWidth, rowHeight, 'F');
                     }
 
+                    doc.setFontSize(rowFontSize);
                     doc.setTextColor(0, 0, 0);
-                    doc.text(String(globalIdx + 1), colPositions[0] + colWidths.num / 2, rowY + rowHeight / 2, { align: 'center' });
+                    doc.text(String(globalIdx + 1), colPositions[0] + colWidths.num / 2, rowY + rowHeight / 2 + 1, { align: 'center' });
 
                     const nombreRaw = String(col.nombre || '');
                     const nombreAjustado = doc.splitTextToSize(nombreRaw, colWidths.nombreCompleto - 3)[0] || nombreRaw;
-                    doc.text(nombreAjustado, colPositions[1] + 2, rowY + rowHeight / 2);
+                    doc.text(nombreAjustado, colPositions[1] + 2, rowY + rowHeight / 2 + 1);
 
-                    const identidad = String(col.identidad || '');
-                    doc.text(identidad, colPositions[2] + 2, rowY + rowHeight / 2);
+                    const identidadRaw = String(col.identidad || '');
+                    const identidadAjustada = doc.splitTextToSize(identidadRaw, colWidths.identidad - 3)[0] || identidadRaw;
+                    doc.text(identidadAjustada, colPositions[2] + 2, rowY + rowHeight / 2 + 1);
 
                     doc.setDrawColor(180, 180, 180);
                     doc.setLineWidth(0.2);
 
-                    const firmaStartX = colPositions[3] + 5;
-                    const firmaEndX = colPositions[3] + colWidths.firma - 5;
+                    const firmaPad = colWidths.firma <= 42 ? 3 : 5;
+                    const firmaStartX = colPositions[3] + firmaPad;
+                    const firmaEndX = colPositions[3] + colWidths.firma - firmaPad;
                     const firmaY = rowY + rowHeight - 3;
 
                     const dashLength = 2;
@@ -1814,20 +1840,26 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
                         dashX += dashLength + gapLength;
                     }
 
-                    doc.setFontSize(8);
-                    const turnoX = colPositions[4] + 2;
-                    const turnoY = rowY + rowHeight / 2;
+                    if (mostrarTurno) {
+                        const squareSize = cantidadTurnos >= 5 ? 4.0 : (cantidadTurnos === 4 ? 4.2 : 4.6);
+                        const letterToBox = cantidadTurnos >= 4 ? 3.0 : 3.4;
+                        const itemWidth = letterToBox + squareSize;
+                        const itemGap = cantidadTurnos >= 5 ? 2.4 : (cantidadTurnos === 4 ? 2.6 : 3.4);
+                        const groupWidth = (letrasTurno.length * itemWidth) + ((letrasTurno.length - 1) * itemGap);
+                        const startTurnoX = colPositions[4] + Math.max(1.5, (colWidths.turno - groupWidth) / 2);
+                        const centerY = rowY + rowHeight / 2;
 
-                    doc.text('A', turnoX, turnoY);
-                    const squareSize = 5;
-                    doc.setDrawColor(0, 0, 0);
-                    doc.setLineWidth(0.2);
-                    doc.rect(turnoX + 4, turnoY - squareSize / 2, squareSize, squareSize);
+                        doc.setFontSize(cantidadTurnos >= 5 ? 7.5 : 8);
+                        doc.setTextColor(0, 0, 0);
+                        doc.setDrawColor(0, 0, 0);
+                        doc.setLineWidth(0.2);
 
-                    doc.text('B', turnoX + 15, turnoY);
-                    doc.rect(turnoX + 19, turnoY - squareSize / 2, squareSize, squareSize);
-
-                    doc.setFontSize(9);
+                        letrasTurno.forEach((letra, tIdx) => {
+                            const itemX = startTurnoX + tIdx * (itemWidth + itemGap);
+                            doc.text(letra, itemX, centerY + 1);
+                            doc.rect(itemX + letterToBox, centerY - squareSize / 2, squareSize, squareSize);
+                        });
+                    }
 
                     doc.setDrawColor(220, 220, 220);
                     doc.line(marginLeft, rowY + rowHeight, pageWidth - marginRight, rowY + rowHeight);
@@ -1870,14 +1902,12 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
                 .slice()
                 .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
 
-            const perfilTexto = _obtenerEtiquetaPerfilAsistencia();
-            const subTitulo = perfilTexto
-                ? `Formato de capacitaciones en PDF con firma y turno (A / B) · ${perfilTexto}`
-                : 'Formato de capacitaciones en PDF con espacio de firma y turno (A / B)';
-
             let modoSeleccion = 'todos';
+            let mostrarTurno = true;
+            let cantidadTurnos = 2;
             const seleccionadosSet = new Set();
             const personasManuales = [];
+            const LETRAS_TURNO_MAX = ['A', 'B', 'C', 'D', 'E'];
 
             const modalHtml = `
                 <div class="pb-asist-modal">
@@ -1886,13 +1916,13 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
                             <i class="fas fa-file-pdf"></i>
                             <span>Lista de Asistencia</span>
                         </h3>
-                        <p class="pb-asist-header-sub">${escaparAtributoHtml(subTitulo)}</p>
+                        <p class="pb-asist-header-sub">Formato de Capacitaciones</p>
                     </div>
 
                     <div class="pb-asist-body">
                         <div class="pb-asist-section">
                             <div class="pb-asist-sec-head">
-                                <h4 class="pb-asist-sec-title"><i class="fas fa-file-signature"></i>Datos del Encabezado (Opcional)</h4>
+                                <h4 class="pb-asist-sec-title"><i class="fas fa-file-signature"></i>Datos del Encabezado y Columnas</h4>
                             </div>
                             <div class="pb-asist-fields">
                                 <div class="pb-asist-field">
@@ -1905,6 +1935,28 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
                                 </div>
                             </div>
                             <div class="pb-asist-hint">Si dejas estos campos vacíos, el PDF mostrará las líneas en blanco para llenarlos manualmente.</div>
+
+                            <div class="pb-asist-turno-bar">
+                                <div class="pb-asist-turno-group">
+                                    <span class="pb-asist-turno-label">Columna de Turnos:</span>
+                                    <div class="pb-asist-seg" role="group" aria-label="Mostrar u omitir columna de turnos">
+                                        <button type="button" class="pb-asist-seg-btn active" data-asist-turno-vis="mostrar">Mostrar</button>
+                                        <button type="button" class="pb-asist-seg-btn" data-asist-turno-vis="omitir">Omitir</button>
+                                    </div>
+                                </div>
+
+                                <div class="pb-asist-turno-group pb-asist-turno-qty" id="pbAsistTurnoQtyWrap">
+                                    <span class="pb-asist-turno-label">Turnos:</span>
+                                    <div class="pb-asist-seg" role="group" aria-label="Cantidad de turnos">
+                                        <button type="button" class="pb-asist-seg-btn" data-asist-turno-num="1">1</button>
+                                        <button type="button" class="pb-asist-seg-btn active" data-asist-turno-num="2">2</button>
+                                        <button type="button" class="pb-asist-seg-btn" data-asist-turno-num="3">3</button>
+                                        <button type="button" class="pb-asist-seg-btn" data-asist-turno-num="4">4</button>
+                                        <button type="button" class="pb-asist-seg-btn" data-asist-turno-num="5">5</button>
+                                    </div>
+                                    <span class="pb-asist-turno-preview" id="pbAsistTurnoPreview">A · B</span>
+                                </div>
+                            </div>
                         </div>
 
                         <div class="pb-asist-section">
@@ -2004,6 +2056,42 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
                     const inputManualId = $p('#pbAsistManualId');
                     const manualErr = $p('#pbAsistManualErr');
                     const listaManualesEl = $p('#pbAsistListaManuales');
+                    const turnoQtyWrap = $p('#pbAsistTurnoQtyWrap');
+                    const turnoPreview = $p('#pbAsistTurnoPreview');
+
+                    function actualizarTurnosUI() {
+                        popup.querySelectorAll('[data-asist-turno-vis]').forEach((b) => {
+                            const isShow = b.getAttribute('data-asist-turno-vis') === 'mostrar';
+                            b.classList.toggle('active', mostrarTurno ? isShow : !isShow);
+                        });
+                        if (turnoQtyWrap) {
+                            turnoQtyWrap.classList.toggle('is-hidden', !mostrarTurno);
+                        }
+                        popup.querySelectorAll('[data-asist-turno-num]').forEach((b) => {
+                            const n = parseInt(b.getAttribute('data-asist-turno-num'), 10);
+                            b.classList.toggle('active', n === cantidadTurnos);
+                        });
+                        if (turnoPreview) {
+                            turnoPreview.textContent = LETRAS_TURNO_MAX.slice(0, cantidadTurnos).join(' · ');
+                        }
+                    }
+
+                    popup.querySelectorAll('[data-asist-turno-vis]').forEach((btn) => {
+                        btn.addEventListener('click', () => {
+                            mostrarTurno = btn.getAttribute('data-asist-turno-vis') === 'mostrar';
+                            actualizarTurnosUI();
+                        });
+                    });
+
+                    popup.querySelectorAll('[data-asist-turno-num]').forEach((btn) => {
+                        btn.addEventListener('click', () => {
+                            const n = parseInt(btn.getAttribute('data-asist-turno-num'), 10);
+                            if (n >= 1 && n <= 5) {
+                                cantidadTurnos = n;
+                                actualizarTurnosUI();
+                            }
+                        });
+                    });
 
                     function obtenerFinales() {
                         if (modoSeleccion === 'todos') {
@@ -2185,10 +2273,16 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
                             if (finales.length === 0) return;
                             const fecha = ($p('#pbAsistFecha') || {}).value || '';
                             const tema = ($p('#pbAsistTema') || {}).value || '';
-                            generarPDFListaAsistencia(finales, { fecha, tema });
+                            generarPDFListaAsistencia(finales, {
+                                fecha,
+                                tema,
+                                mostrarTurno,
+                                cantidadTurnos
+                            });
                         });
                     }
 
+                    actualizarTurnosUI();
                     renderizarListaModal();
                     actualizarResumenModal();
                 }
