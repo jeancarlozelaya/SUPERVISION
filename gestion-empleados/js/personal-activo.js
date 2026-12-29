@@ -34,6 +34,7 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
 
             $('#buscador-activos').on('input', filtrarActivos);
             $('#btn-refrescar-local').on('click', () => cargarYRenderizar(true));
+            $('#btn-lista-asistencia-pdf').on('click', abrirModalListaAsistencia);
 
             $(document).on('click', '.btn-contacto', function(e) {
                 e.stopPropagation();
@@ -1589,6 +1590,607 @@ function _pbObtenerUrlPerfilAccion(accion, extraParams = '') {
                         await cargarYRenderizar();
                         Swal.fire('Guardado', 'Egreso registrado localmente y pendiente de sincronizar.', 'success');
                     });
+                }
+            });
+        }
+
+        // ==================== LISTA DE ASISTENCIA (FORMATO CAPACITACIONES PDF) ====================
+        function _claveColaboradorAsistencia(col) {
+            return (col && col.identidad && String(col.identidad).trim())
+                || String((col && col.nombre) || '').trim().toUpperCase();
+        }
+
+        function _formatearFechaAsistenciaPdf(isoDate) {
+            if (!isoDate) return '';
+            const parts = String(isoDate).split('-');
+            if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+            return String(isoDate);
+        }
+
+        function _obtenerEtiquetaPerfilAsistencia() {
+            try {
+                const perfil = (window.PB_PERFILES && typeof window.PB_PERFILES.obtenerActivo === 'function')
+                    ? window.PB_PERFILES.obtenerActivo()
+                    : (typeof obtenerPerfilActivoSeguro === 'function' ? obtenerPerfilActivoSeguro() : null);
+                if (!perfil) return '';
+                const partes = [perfil.proyecto, perfil.ubicacion].filter(Boolean);
+                if (partes.length > 0) return partes.join(' · ');
+                return perfil.nombre || '';
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function generarPDFListaAsistencia(colaboradores, opciones = {}) {
+            const jspdfLib = window.jspdf || (window.parent && window.parent !== window ? window.parent.jspdf : null);
+            if (!jspdfLib || !jspdfLib.jsPDF) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Librería PDF no disponible',
+                    text: 'No se pudo cargar el generador de PDF. Verifica tu conexión y recarga la página.'
+                });
+                return false;
+            }
+
+            const { jsPDF } = jspdfLib;
+            const doc = new jsPDF();
+
+            const pageWidth = doc.internal.pageSize.getWidth();
+            const pageHeight = doc.internal.pageSize.getHeight();
+            const marginLeft = 10;
+            const marginRight = 10;
+            const marginTop = 15;
+            const marginBottom = 20;
+
+            const usableWidth = pageWidth - marginLeft - marginRight;
+
+            const colWidths = {
+                num: 8,
+                nombreCompleto: 75,
+                identidad: 35,
+                firma: 60,
+                turno: 30
+            };
+
+            const totalWidth = Object.values(colWidths).reduce((a, b) => a + b, 0);
+            if (totalWidth > usableWidth) {
+                const factor = usableWidth / totalWidth;
+                for (const key in colWidths) {
+                    colWidths[key] = Math.floor(colWidths[key] * factor);
+                }
+            }
+
+            const rowHeight = 12;
+            const fechaTexto = _formatearFechaAsistenciaPdf(opciones.fecha || '');
+            const temaTexto = String(opciones.tema || '').trim();
+
+            function addPageHeader(isFirstPage) {
+                if (isFirstPage) {
+                    doc.setFontSize(16);
+                    doc.setFont('helvetica', 'bold');
+                    doc.setTextColor(0, 0, 0);
+                    doc.text('LISTA DE ASISTENCIA', pageWidth / 2, 10, { align: 'center' });
+
+                    doc.setFontSize(10);
+                    doc.setFont('helvetica', 'normal');
+                    doc.setTextColor(0, 0, 0);
+                    doc.text('Fecha: ', marginLeft, 18);
+
+                    doc.setDrawColor(0, 0, 0);
+                    doc.setLineWidth(0.2);
+                    const fechaLineStartX = marginLeft + 15;
+                    const fechaLineLength = 30;
+                    doc.line(fechaLineStartX, 18.5, fechaLineStartX + fechaLineLength, 18.5);
+                    if (fechaTexto) {
+                        doc.setFont('helvetica', 'bold');
+                        doc.text(fechaTexto, fechaLineStartX + 2, 17.5);
+                        doc.setFont('helvetica', 'normal');
+                    }
+
+                    doc.text('Tema: ', marginLeft + 60, 18);
+
+                    const temaLineStartX = marginLeft + 75;
+                    const temaLineLength = pageWidth - marginRight - temaLineStartX;
+                    doc.line(temaLineStartX, 18.5, temaLineStartX + temaLineLength, 18.5);
+                    if (temaTexto) {
+                        doc.setFont('helvetica', 'bold');
+                        const temaRecortado = doc.splitTextToSize(temaTexto, temaLineLength - 2)[0] || temaTexto;
+                        doc.text(temaRecortado, temaLineStartX + 2, 17.5);
+                        doc.setFont('helvetica', 'normal');
+                    }
+
+                    doc.setDrawColor(200, 200, 200);
+                    doc.line(marginLeft, 22, pageWidth - marginRight, 22);
+                } else {
+                    doc.setDrawColor(200, 200, 200);
+                    doc.line(marginLeft, 10, pageWidth - marginRight, 10);
+                }
+
+                const headers = ['#', 'Nombre Completo', 'Identidad', 'Firma', 'Turno'];
+                const colPositions = [];
+                let currentX = marginLeft;
+
+                const headerRectY = isFirstPage ? 24 : 12;
+                const headerTextY = isFirstPage ? 28 : 16;
+
+                doc.setFontSize(9);
+                doc.setFont('helvetica', 'bold');
+                doc.setTextColor(255, 255, 255);
+
+                doc.setFillColor(44, 62, 80);
+                doc.rect(marginLeft, headerRectY, usableWidth, 6, 'F');
+
+                const colKeys = Object.keys(colWidths);
+                colKeys.forEach((key, index) => {
+                    const width = colWidths[key];
+                    doc.text(headers[index], currentX + width / 2, headerTextY, { align: 'center' });
+
+                    if (index < colKeys.length - 1) {
+                        doc.setDrawColor(255, 255, 255);
+                        doc.line(currentX + width, headerRectY, currentX + width, headerRectY + 6);
+                    }
+
+                    colPositions.push(currentX);
+                    currentX += width;
+                });
+
+                doc.setTextColor(0, 0, 0);
+                doc.setFont('helvetica', 'normal');
+
+                return { colPositions, headerY: headerRectY + 6 };
+            }
+
+            const firstPageHeaderHeight = 32;
+            const otherPageHeaderHeight = 18;
+            const rowsPerPageFirst = Math.floor((pageHeight - marginTop - firstPageHeaderHeight - marginBottom) / rowHeight);
+            const rowsPerPageOther = Math.floor((pageHeight - marginTop - otherPageHeaderHeight - marginBottom) / rowHeight);
+
+            const maxRowsPerPage = 20;
+            const actualRowsPerPageFirst = Math.min(rowsPerPageFirst, maxRowsPerPage);
+            const actualRowsPerPageOther = Math.min(rowsPerPageOther, maxRowsPerPage);
+
+            let totalPages = 0;
+            let remaining = colaboradores.length;
+            if (remaining > 0) {
+                totalPages = 1;
+                remaining -= actualRowsPerPageFirst;
+                while (remaining > 0) {
+                    totalPages++;
+                    remaining -= actualRowsPerPageOther;
+                }
+            }
+
+            const colKeys = Object.keys(colWidths);
+            for (let page = 0; page < totalPages; page++) {
+                if (page > 0) doc.addPage();
+
+                const isFirstPage = page === 0;
+                const rowsPerPage = isFirstPage ? actualRowsPerPageFirst : actualRowsPerPageOther;
+
+                const headerResult = addPageHeader(isFirstPage);
+                const colPositions = headerResult.colPositions;
+                const startY = headerResult.headerY;
+
+                const adjustedStartIdx = isFirstPage
+                    ? 0
+                    : actualRowsPerPageFirst + ((page - 1) * actualRowsPerPageOther);
+
+                const endIdx = Math.min(adjustedStartIdx + rowsPerPage, colaboradores.length);
+                const pageColaboradores = colaboradores.slice(adjustedStartIdx, endIdx);
+
+                doc.setFontSize(9);
+
+                pageColaboradores.forEach((col, idx) => {
+                    const globalIdx = adjustedStartIdx + idx;
+                    const rowY = startY + (idx * rowHeight);
+
+                    if (idx % 2 === 0) {
+                        doc.setFillColor(245, 245, 245);
+                        doc.rect(marginLeft, rowY, usableWidth, rowHeight, 'F');
+                    }
+
+                    doc.setTextColor(0, 0, 0);
+                    doc.text(String(globalIdx + 1), colPositions[0] + colWidths.num / 2, rowY + rowHeight / 2, { align: 'center' });
+
+                    const nombreRaw = String(col.nombre || '');
+                    const nombreAjustado = doc.splitTextToSize(nombreRaw, colWidths.nombreCompleto - 3)[0] || nombreRaw;
+                    doc.text(nombreAjustado, colPositions[1] + 2, rowY + rowHeight / 2);
+
+                    const identidad = String(col.identidad || '');
+                    doc.text(identidad, colPositions[2] + 2, rowY + rowHeight / 2);
+
+                    doc.setDrawColor(180, 180, 180);
+                    doc.setLineWidth(0.2);
+
+                    const firmaStartX = colPositions[3] + 5;
+                    const firmaEndX = colPositions[3] + colWidths.firma - 5;
+                    const firmaY = rowY + rowHeight - 3;
+
+                    const dashLength = 2;
+                    const gapLength = 1;
+                    let dashX = firmaStartX;
+                    while (dashX < firmaEndX) {
+                        doc.line(dashX, firmaY, Math.min(dashX + dashLength, firmaEndX), firmaY);
+                        dashX += dashLength + gapLength;
+                    }
+
+                    doc.setFontSize(8);
+                    const turnoX = colPositions[4] + 2;
+                    const turnoY = rowY + rowHeight / 2;
+
+                    doc.text('A', turnoX, turnoY);
+                    const squareSize = 5;
+                    doc.setDrawColor(0, 0, 0);
+                    doc.setLineWidth(0.2);
+                    doc.rect(turnoX + 4, turnoY - squareSize / 2, squareSize, squareSize);
+
+                    doc.text('B', turnoX + 15, turnoY);
+                    doc.rect(turnoX + 19, turnoY - squareSize / 2, squareSize, squareSize);
+
+                    doc.setFontSize(9);
+
+                    doc.setDrawColor(220, 220, 220);
+                    doc.line(marginLeft, rowY + rowHeight, pageWidth - marginRight, rowY + rowHeight);
+                });
+
+                doc.setDrawColor(220, 220, 220);
+                let currentX = marginLeft;
+                colKeys.forEach((key, index) => {
+                    if (index < colKeys.length - 1) {
+                        currentX += colWidths[key];
+                        const startLineY = isFirstPage ? 32 : 18;
+                        const endLineY = startY + (pageColaboradores.length * rowHeight);
+                        doc.line(currentX, startLineY, currentX, endLineY);
+                    }
+                });
+
+                doc.setFontSize(8);
+                doc.setTextColor(100);
+                doc.text(`Página ${page + 1} de ${totalPages}`, pageWidth / 2, pageHeight - 5, { align: 'center' });
+            }
+
+            const etiquetaPerfil = _obtenerEtiquetaPerfilAsistencia();
+            const sufijo = etiquetaPerfil
+                ? '_' + etiquetaPerfil.replace(/[^\w\u00C0-\u017F]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40)
+                : '';
+            doc.save(`Formato_Capacitaciones${sufijo}.pdf`);
+
+            Swal.fire({
+                icon: 'success',
+                title: 'Formato Generado',
+                text: `Se ha generado la Lista de Asistencia con ${colaboradores.length} ${colaboradores.length === 1 ? 'colaborador' : 'colaboradores'} en ${totalPages} ${totalPages === 1 ? 'página' : 'páginas'}.`,
+                timer: 3000
+            });
+            return true;
+        }
+
+        function abrirModalListaAsistencia() {
+            const listaOrdenada = (Array.isArray(colaboradoresActivos) ? colaboradoresActivos : [])
+                .filter(c => c && c.nombre)
+                .slice()
+                .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+
+            const perfilTexto = _obtenerEtiquetaPerfilAsistencia();
+            const subTitulo = perfilTexto
+                ? `Formato de capacitaciones en PDF con firma y turno (A / B) · ${perfilTexto}`
+                : 'Formato de capacitaciones en PDF con espacio de firma y turno (A / B)';
+
+            let modoSeleccion = 'todos';
+            const seleccionadosSet = new Set();
+            const personasManuales = [];
+
+            const modalHtml = `
+                <div class="pb-asist-modal">
+                    <div class="pb-asist-header">
+                        <h3 class="pb-asist-header-title">
+                            <i class="fas fa-file-pdf"></i>
+                            <span>Lista de Asistencia</span>
+                        </h3>
+                        <p class="pb-asist-header-sub">${escaparAtributoHtml(subTitulo)}</p>
+                    </div>
+
+                    <div class="pb-asist-body">
+                        <div class="pb-asist-section">
+                            <div class="pb-asist-sec-head">
+                                <h4 class="pb-asist-sec-title"><i class="fas fa-file-signature"></i>Datos del Encabezado (Opcional)</h4>
+                            </div>
+                            <div class="pb-asist-fields">
+                                <div class="pb-asist-field">
+                                    <label for="pbAsistFecha">Fecha:</label>
+                                    <input type="date" id="pbAsistFecha" class="pb-asist-input">
+                                </div>
+                                <div class="pb-asist-field">
+                                    <label for="pbAsistTema">Tema de la Capacitación:</label>
+                                    <input type="text" id="pbAsistTema" class="pb-asist-input" placeholder="Dejar vacío para llenar a mano en el impreso">
+                                </div>
+                            </div>
+                            <div class="pb-asist-hint">Si dejas estos campos vacíos, el PDF mostrará las líneas en blanco para llenarlos manualmente.</div>
+                        </div>
+
+                        <div class="pb-asist-section">
+                            <div class="pb-asist-sec-head">
+                                <h4 class="pb-asist-sec-title"><i class="fas fa-users"></i>Colaboradores a Incluir</h4>
+                                <span class="pb-asist-sec-meta">${listaOrdenada.length} activos disponibles</span>
+                            </div>
+
+                            <div class="pb-asist-modes">
+                                <label class="pb-asist-mode active" data-asist-mode-card="todos">
+                                    <input type="radio" name="pbAsistModo" value="todos" checked>
+                                    <div>
+                                        <div class="pb-asist-mode-title"><i class="fas fa-users"></i>Todos los activos</div>
+                                        <div class="pb-asist-mode-desc">Incluye automáticamente a todos los colaboradores activos en orden alfabético.</div>
+                                    </div>
+                                </label>
+                                <label class="pb-asist-mode" data-asist-mode-card="especificos">
+                                    <input type="radio" name="pbAsistModo" value="especificos">
+                                    <div>
+                                        <div class="pb-asist-mode-title"><i class="fas fa-user-check"></i>Seleccionar personas</div>
+                                        <div class="pb-asist-mode-desc">Elige colaboradores específicos de la lista o agrega participantes manualmente.</div>
+                                    </div>
+                                </label>
+                            </div>
+
+                            <div class="pb-asist-specific" id="pbAsistPanelEspecificos">
+                                <div class="pb-asist-toolbar">
+                                    <div class="pb-asist-search">
+                                        <i class="fas fa-search"></i>
+                                        <input type="text" id="pbAsistBuscar" class="pb-asist-input" placeholder="Buscar por nombre o identidad..." autocomplete="off">
+                                    </div>
+                                    <div class="pb-asist-bulk">
+                                        <button type="button" class="pb-asist-mini-btn" id="pbAsistSelTodos">
+                                            <i class="fas fa-check-double"></i>Todos
+                                        </button>
+                                        <button type="button" class="pb-asist-mini-btn" id="pbAsistSelNinguno">
+                                            <i class="fas fa-times"></i>Ninguno
+                                        </button>
+                                        <span class="pb-asist-sel-count" id="pbAsistBadgeSel">0 seleccionados</span>
+                                    </div>
+                                </div>
+
+                                <div class="pb-asist-list" id="pbAsistListaColab"></div>
+
+                                <div class="pb-asist-manual">
+                                    <div class="pb-asist-manual-title">
+                                        <i class="fas fa-user-plus"></i>Agregar persona manualmente (opcional)
+                                    </div>
+                                    <div class="pb-asist-manual-row">
+                                        <input type="text" id="pbAsistManualNombre" class="pb-asist-input" placeholder="Nombre completo" autocomplete="off">
+                                        <input type="text" id="pbAsistManualId" class="pb-asist-input" placeholder="Identidad (opcional)" autocomplete="off">
+                                        <button type="button" class="pb-asist-add-btn" id="pbAsistAgregarManual">
+                                            <i class="fas fa-plus"></i>Agregar
+                                        </button>
+                                    </div>
+                                    <div class="pb-asist-manual-err" id="pbAsistManualErr">Escribe el nombre completo de la persona a agregar.</div>
+                                    <div class="pb-asist-manual-list" id="pbAsistListaManuales"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pb-asist-footer">
+                        <div class="pb-asist-summary">
+                            Se incluirán <strong id="pbAsistTotalIncluir">${listaOrdenada.length}</strong> colaboradores en el formato PDF.
+                        </div>
+                        <div class="pb-asist-footer-btns">
+                            <button type="button" class="pb-asist-cancel-btn" id="pbAsistBtnCancelar">Cancelar</button>
+                            <button type="button" class="pb-asist-download-btn" id="pbAsistBtnDescargar" ${listaOrdenada.length === 0 ? 'disabled' : ''}>
+                                <i class="fas fa-file-pdf"></i>Descargar Lista de Asistencia
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            Swal.fire({
+                title: null,
+                html: modalHtml,
+                width: window.innerWidth < 680 ? '96%' : '760px',
+                showCloseButton: true,
+                showConfirmButton: false,
+                showCancelButton: false,
+                focusConfirm: false,
+                customClass: {
+                    popup: 'pb-asist-swal-popup'
+                },
+                didOpen: (popup) => {
+                    const $p = (sel) => popup.querySelector(sel);
+                    const panelEsp = $p('#pbAsistPanelEspecificos');
+                    const inputBuscar = $p('#pbAsistBuscar');
+                    const listaEl = $p('#pbAsistListaColab');
+                    const badgeSel = $p('#pbAsistBadgeSel');
+                    const totalEl = $p('#pbAsistTotalIncluir');
+                    const btnDescargar = $p('#pbAsistBtnDescargar');
+                    const inputManualNombre = $p('#pbAsistManualNombre');
+                    const inputManualId = $p('#pbAsistManualId');
+                    const manualErr = $p('#pbAsistManualErr');
+                    const listaManualesEl = $p('#pbAsistListaManuales');
+
+                    function obtenerFinales() {
+                        if (modoSeleccion === 'todos') {
+                            return listaOrdenada.slice();
+                        }
+                        const elegidos = listaOrdenada.filter(c => seleccionadosSet.has(_claveColaboradorAsistencia(c)));
+                        const combinados = elegidos.concat(personasManuales);
+                        combinados.sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es'));
+                        return combinados;
+                    }
+
+                    function actualizarResumenModal() {
+                        const finales = obtenerFinales();
+                        if (totalEl) totalEl.textContent = String(finales.length);
+                        const totalEsp = seleccionadosSet.size + personasManuales.length;
+                        if (badgeSel) {
+                            badgeSel.textContent = `${totalEsp} ${totalEsp === 1 ? 'seleccionado' : 'seleccionados'}`;
+                        }
+                        if (btnDescargar) btnDescargar.disabled = finales.length === 0;
+                    }
+
+                    function renderizarListaModal() {
+                        if (!listaEl) return;
+                        const filtro = (inputBuscar ? inputBuscar.value : '').trim().toLowerCase();
+                        if (listaOrdenada.length === 0) {
+                            listaEl.innerHTML = '<div class="pb-asist-empty">No hay colaboradores activos en este perfil. Puedes agregar personas manualmente abajo.</div>';
+                            return;
+                        }
+                        const filtrados = listaOrdenada.filter(col => {
+                            if (!filtro) return true;
+                            const nombre = String(col.nombre || '').toLowerCase();
+                            const id = String(col.identidad || '').toLowerCase();
+                            return nombre.includes(filtro) || id.includes(filtro);
+                        });
+                        if (filtrados.length === 0) {
+                            listaEl.innerHTML = '<div class="pb-asist-empty">No se encontraron colaboradores con ese filtro.</div>';
+                            return;
+                        }
+                        listaEl.innerHTML = filtrados.map(col => {
+                            const key = _claveColaboradorAsistencia(col);
+                            const checked = seleccionadosSet.has(key);
+                            return `
+                                <label class="pb-asist-row ${checked ? 'selected' : ''}">
+                                    <input type="checkbox" class="pb-asist-chk" value="${escaparAtributoHtml(key)}" ${checked ? 'checked' : ''}>
+                                    <div>
+                                        <div class="pb-asist-row-name">${escaparAtributoHtml(col.nombre)}</div>
+                                        ${col.identidad ? `<div class="pb-asist-row-id"><i class="fas fa-id-card me-1"></i>${escaparAtributoHtml(col.identidad)}</div>` : ''}
+                                    </div>
+                                </label>
+                            `;
+                        }).join('');
+                    }
+
+                    function renderizarManualesModal() {
+                        if (!listaManualesEl) return;
+                        if (personasManuales.length === 0) {
+                            listaManualesEl.innerHTML = '';
+                            return;
+                        }
+                        listaManualesEl.innerHTML = personasManuales.map((p, idx) => `
+                            <div class="pb-asist-manual-item">
+                                <div>
+                                    <strong>${escaparAtributoHtml(p.nombre)}</strong>
+                                    ${p.identidad ? ` <span style="opacity:0.85;">(${escaparAtributoHtml(p.identidad)})</span>` : ''}
+                                </div>
+                                <button type="button" class="pb-asist-manual-del" data-manual-idx="${idx}" title="Quitar">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        `).join('');
+                    }
+
+                    function agregarManual() {
+                        const nombre = (inputManualNombre ? inputManualNombre.value : '').trim().toUpperCase();
+                        const identidad = (inputManualId ? inputManualId.value : '').trim();
+                        if (!nombre) {
+                            if (manualErr) manualErr.style.display = 'block';
+                            if (inputManualNombre) inputManualNombre.focus();
+                            return;
+                        }
+                        if (manualErr) manualErr.style.display = 'none';
+                        personasManuales.push({ nombre, identidad });
+                        if (inputManualNombre) inputManualNombre.value = '';
+                        if (inputManualId) inputManualId.value = '';
+                        renderizarManualesModal();
+                        actualizarResumenModal();
+                        if (inputManualNombre) inputManualNombre.focus();
+                    }
+
+                    popup.querySelectorAll('input[name="pbAsistModo"]').forEach((radio) => {
+                        radio.addEventListener('change', () => {
+                            modoSeleccion = radio.value;
+                            popup.querySelectorAll('[data-asist-mode-card]').forEach((card) => {
+                                card.classList.toggle('active', card.getAttribute('data-asist-mode-card') === modoSeleccion);
+                            });
+                            if (panelEsp) panelEsp.classList.toggle('visible', modoSeleccion === 'especificos');
+                            actualizarResumenModal();
+                        });
+                    });
+
+                    if (inputBuscar) {
+                        inputBuscar.addEventListener('input', renderizarListaModal);
+                    }
+
+                    if (listaEl) {
+                        listaEl.addEventListener('change', (ev) => {
+                            const chk = ev.target && ev.target.closest('.pb-asist-chk');
+                            if (!chk) return;
+                            const key = chk.value;
+                            if (chk.checked) seleccionadosSet.add(key);
+                            else seleccionadosSet.delete(key);
+                            const row = chk.closest('.pb-asist-row');
+                            if (row) row.classList.toggle('selected', chk.checked);
+                            actualizarResumenModal();
+                        });
+                    }
+
+                    const btnSelTodos = $p('#pbAsistSelTodos');
+                    if (btnSelTodos) {
+                        btnSelTodos.addEventListener('click', () => {
+                            const filtro = (inputBuscar ? inputBuscar.value : '').trim().toLowerCase();
+                            listaOrdenada.forEach(col => {
+                                const match = !filtro
+                                    || String(col.nombre || '').toLowerCase().includes(filtro)
+                                    || String(col.identidad || '').toLowerCase().includes(filtro);
+                                if (match) seleccionadosSet.add(_claveColaboradorAsistencia(col));
+                            });
+                            renderizarListaModal();
+                            actualizarResumenModal();
+                        });
+                    }
+
+                    const btnSelNinguno = $p('#pbAsistSelNinguno');
+                    if (btnSelNinguno) {
+                        btnSelNinguno.addEventListener('click', () => {
+                            seleccionadosSet.clear();
+                            renderizarListaModal();
+                            actualizarResumenModal();
+                        });
+                    }
+
+                    const btnAddManual = $p('#pbAsistAgregarManual');
+                    if (btnAddManual) btnAddManual.addEventListener('click', agregarManual);
+
+                    [inputManualNombre, inputManualId].forEach((inp) => {
+                        if (!inp) return;
+                        inp.addEventListener('keydown', (ev) => {
+                            if (ev.key === 'Enter') {
+                                ev.preventDefault();
+                                agregarManual();
+                            }
+                        });
+                        inp.addEventListener('input', () => {
+                            if (manualErr) manualErr.style.display = 'none';
+                        });
+                    });
+
+                    if (listaManualesEl) {
+                        listaManualesEl.addEventListener('click', (ev) => {
+                            const delBtn = ev.target && ev.target.closest('.pb-asist-manual-del');
+                            if (!delBtn) return;
+                            const idx = parseInt(delBtn.getAttribute('data-manual-idx'), 10);
+                            if (!isNaN(idx)) {
+                                personasManuales.splice(idx, 1);
+                                renderizarManualesModal();
+                                actualizarResumenModal();
+                            }
+                        });
+                    }
+
+                    const btnCancelar = $p('#pbAsistBtnCancelar');
+                    if (btnCancelar) {
+                        btnCancelar.addEventListener('click', () => Swal.close());
+                    }
+
+                    if (btnDescargar) {
+                        btnDescargar.addEventListener('click', () => {
+                            const finales = obtenerFinales();
+                            if (finales.length === 0) return;
+                            const fecha = ($p('#pbAsistFecha') || {}).value || '';
+                            const tema = ($p('#pbAsistTema') || {}).value || '';
+                            generarPDFListaAsistencia(finales, { fecha, tema });
+                        });
+                    }
+
+                    renderizarListaModal();
+                    actualizarResumenModal();
                 }
             });
         }

@@ -12,19 +12,25 @@
     <title>Personal Activo</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="../css/styles.css">
+    <link rel="stylesheet" href="../css/styles.css?v=3.6.15">
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js" defer></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
     <script src="../../js/pibrisa-core.js"></script>
 </head>
 <body class="subpage-body">
     <div class="container-fluid">
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
             <span class="text-muted small"><i class="fas fa-users me-1"></i>Total Activos: <strong id="conteo-activos">0</strong></span>
-            <button class="btn btn-outline-secondary btn-sm" id="btn-refrescar-local">
-                <i class="fas fa-sync-alt me-1"></i>Refrescar vista
-            </button>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button class="btn btn-outline-secondary btn-sm" id="btn-refrescar-local">
+                    <i class="fas fa-sync-alt me-1"></i>Refrescar vista
+                </button>
+                <button class="btn btn-success btn-sm" id="btn-lista-asistencia-pdf" title="Generar y descargar Lista de Asistencia en PDF">
+                    <i class="fas fa-file-pdf me-1"></i>Lista de Asistencia
+                </button>
+            </div>
         </div>
 
         <div class="search-container">
@@ -44,6 +50,6 @@
     <script src="../js/perfiles.js?v=3.7.3" defer></script>
     <script src="../js/config.js?v=3.7.1" defer></script>
     <script src="../js/db.js?v=3.6.19" defer></script>
-    <script src="../js/personal-activo.js?v=3.7.3" defer></script>
+    <script src="../js/personal-activo.js?v=3.7.4" defer></script>
 </body>
 </html>
